@@ -557,7 +557,7 @@ function renderUsage() {
 
 // ---------- làm tiếp ----------
 const ACCESS = {
-  ok: ["ok", "Tải được"], region: ["bad", "Bị chặn theo vùng"], unavailable: ["bad", "Bị chặn (Video unavailable)"], private: ["warn", "Video riêng tư"],
+  ok: ["ok", "Tải được"], region: ["bad", "Bị chặn theo vùng"], unavailable: ["bad", "Không xem được (Video unavailable)"], private: ["warn", "Video riêng tư"],
   age: ["warn", "Giới hạn tuổi, cần đăng nhập"], members: ["warn", "Chỉ hội viên"], bot: ["warn", "YouTube đòi đăng nhập (chống bot)"],
   removed: ["bad", "Đã bị xoá/ẩn"], upcoming: ["warn", "Chưa phát"], noformat: ["warn", "Không có định dạng để tải"], net: ["warn", "Lỗi mạng"], error: ["warn", "Lỗi"],
 };
@@ -576,18 +576,33 @@ function vpnOf(id) {
   if (m === "need" || m === "free") return m;
   return isGeo(id) ? "need" : "";
 }
+// Lý do dễ hiểu cho kết quả kiểm tra lỗi (đọc từ lần kiểm tra đã lưu).
+const ACCESS_WHY = {
+  region: "bị chặn ở ngoài Việt Nam, cần VPN",
+  unavailable: "YouTube báo không xem được: có thể bị chặn ở ngoài Việt Nam, hoặc video đã bị ẩn hay xoá. Bật VPN rồi thử lại để biết",
+  private: "video để riêng tư, không ai tải được nếu không có quyền",
+  age: "video giới hạn độ tuổi, yt-dlp cần cookie đăng nhập YouTube",
+  members: "video chỉ dành cho hội viên kênh",
+  bot: "YouTube đòi xác minh không phải robot, thử lại sau",
+  net: "lỗi mạng lúc kiểm tra, thử lại sau",
+  removed: "video đã bị xoá hoặc ẩn",
+  upcoming: "buổi live chưa phát",
+  noformat: "YouTube chưa có định dạng để tải",
+};
+const accessWhy = (a) => ACCESS_WHY[a.s] || "yt-dlp báo lỗi";
 function vpnChip(id) {
   const v = vpnOf(id);
   const tip = "Bấm để đổi: cần VPN, không cần VPN, chưa rõ. Thẻ Cần tải trên web chỉ hiện video cần VPN.";
   if (v === "need") return `<a class="chip warn" data-act="vpnMark" data-id="${id}" title="Video này bị chặn khi tải ngoài Việt Nam. ${tip}">Cần VPN</a>`;
   if (v === "free") return `<a class="chip" data-act="vpnMark" data-id="${id}" title="Tải được không cần VPN, bạn tự tải. ${tip}">Không cần VPN</a>`;
+  if ((ST.vpn || {})[id] === "maybe") return `<a class="chip ghost warn" data-act="vpnMark" data-id="${id}" title="Lúc tắt VPN, YouTube báo không xem được. Bật VPN rồi thử lại để biết chắc. ${tip}">VPN? (có thể cần)</a>`;
   return `<a class="chip ghost" data-act="vpnMark" data-id="${id}" title="Chưa rõ có cần VPN không. ${tip}">VPN?</a>`;
 }
 function streamLine(id, title, sec, est, extra = "", note = "") {
   const geo = isGeo(id);
   return `<div class="st"><a class="t" data-act="open" data-id="${id}" title="Mở trên YouTube">${esc(title)}</a>
     <span class="meta">${fmtDur(sec)}${est ? ` · ~${est.toFixed(1)} GB` : ""}${extra}</span>${note ? `<span class="note small warn">${esc(note)}</span>` : ""}
-    <span class="geo">${vpnChip(id)}${geo ? accessChip(id) : ""}</span>
+    <span class="geo">${vpnChip(id)}${geo || ((ST.access || {})[id] && ST.access[id].s !== "ok") ? accessChip(id) : ""}</span>
     <span class="btns"><button class="small" data-act="open" data-id="${id}">Mở</button><button class="small" data-act="copy" data-id="${id}">Chép link</button>${geo && ST.ytdlpFound ? `<button class="small" data-act="checkOne" data-id="${id}" title="Chỉ đọc thông tin, không tải">Kiểm tra</button>` : ""}</span></div>`;
 }
 function groupLinks(g) {
@@ -904,7 +919,9 @@ function renderNeed() {
   if (webOn()) {
     const unk = vpnUnknownIds().length;
     const nd = (() => { let n = 0; for (const r of planRows(300)) { if (n >= 80) break; if (dlNeedsHelper(r.g)) n++; } return n; })();
-    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video chắc chắn cần VPN: ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa rõ, không lên web: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}</div>`;
+    const ne = vpnErrList().length;
+    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video chắc chắn cần VPN: ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa rõ, không lên web: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
+    if (ne && UI.vpnErrs) html += vpnErrHtml();
   }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
   html += sbox("need", L, (x) => dragRow(dlTag(x.kind === "non" ? spRow(x.it) : rowHtml(x.g, true).replace('class="q', 'class="q talk'), x.kind === "non" ? x.it.key : x.g.date)));
@@ -1215,11 +1232,56 @@ function vpnCheck() {
       if (!a || a.at < t0) continue;
       if (a.s === "ok") { map[id] = "free"; free++; }
       else if (a.s === "region" || (a.s === "unavailable" && isGeo(id))) { map[id] = "need"; need++; }
+      // "Video unavailable" mà chưa từng bị báo chặn vùng: chưa chắc, ghi "có thể cần", bật VPN thử lại mới chắc
+      else if (a.s === "unavailable") map[id] = "maybe";
     }
     await vpnSave(map);
     render();
     const left = ids.length - need - free;
-    toast(`Đã kiểm tra: ${need} video cần VPN (lên web), ${free} video không cần.${left ? ` ${left} video chưa rõ (lỗi khác), không lên web.` : ""}`, 7000);
+    toast(`Đã kiểm tra: ${need} video cần VPN (lên web), ${free} video không cần.${left ? ` ${left} video lỗi khác, không lên web: xem ở đầu mục Cần làm.` : ""}`, 8000);
+    if (left) { UI.vpnErrs = true; renderNeed(); }
+  });
+}
+// Video sắp tải đã kiểm tra mà lỗi (không phải "tải được"), chưa rõ có cần VPN không.
+function vpnErrList() {
+  const A = ST.access || {}, out = [], seen = new Set();
+  for (const r of planRows(80)) for (const l of webLinks(r.g)) {
+    if (l.alt || seen.has(l.id) || vpnOf(l.id)) continue;
+    const a = A[l.id];
+    if (a && a.s !== "ok") { seen.add(l.id); out.push({ id: l.id, label: l.label || r.g && gTitle(r.g) || l.id, a }); }
+  }
+  return out;
+}
+function vpnErrHtml() {
+  const L = vpnErrList();
+  if (!L.length) return "";
+  const maybe = L.filter((x) => (ST.vpn || {})[x.id] === "maybe").length;
+  return `<div class="ytbox vpnerrs"><div class="small"><b>${L.length} video lỗi khi kiểm tra</b> (chưa lên web). Lý do lấy từ lần kiểm tra gần nhất.</div>
+    ${L.map((x) => `<div class="st"><a class="t" data-act="open" data-id="${x.id}" title="Mở trên YouTube">${esc(x.label)}</a>
+      <span class="note small warn" title="${esc(x.a.msg || "")}">${esc(accessWhy(x.a))} · ${ago(x.a.at)}</span>
+      <span class="btns">${vpnChip(x.id)}<button class="small" data-act="open" data-id="${x.id}">Mở</button><button class="small" data-act="copy" data-id="${x.id}">Chép link</button></span></div>`).join("")}
+    ${maybe ? `<div class="row" style="margin-top:6px"><button class="primary small" data-act="vpnConfirm" title="Chỉ đọc thông tin, không tải">Bật VPN rồi bấm: thử lại ${maybe} video "có thể cần VPN"</button><span class="small muted">đọc được khi bật VPN nghĩa là chắc chắn cần VPN, app tự đánh dấu và đưa lên web</span></div>` : ""}
+  </div>`;
+}
+// Bật VPN rồi thử lại các video "có thể cần VPN": video kiểm tra VPN đọc được (VPN đang bật) và video đó cũng đọc
+// được thì chắc chắn video cần VPN. Vẫn không đọc được thì giữ nguyên (có thể đã bị ẩn hay xoá).
+function vpnConfirm() {
+  const ref = settings().vpnRefId;
+  const ids = vpnErrList().filter((x) => (ST.vpn || {})[x.id] === "maybe").map((x) => x.id);
+  if (!ids.length) { toast("Không còn video nào cần thử lại."); return; }
+  if (!ST.ytdlpFound) { toast("Cần yt-dlp để kiểm tra (xem Cài đặt)."); return; }
+  const t0 = Math.floor(Date.now() / 1000) - 5;
+  startJob({ kind: "check", ids: [ref, ...ids] }, async () => {
+    const A = ST.access || {};
+    const r = A[ref];
+    if (!r || r.at < t0 || r.s !== "ok") { toast("VPN chưa bật (video kiểm tra VPN vẫn không đọc được), chưa ghi gì. Bật VPN rồi bấm lại.", 7000); return; }
+    const map = {};
+    let yes = 0;
+    for (const id of ids) { const a = A[id]; if (a && a.at >= t0 && a.s === "ok") { map[id] = "need"; yes++; } }
+    if (yes) await vpnSave(map);
+    render();
+    const no = ids.length - yes;
+    toast(`${yes} video đọc được khi bật VPN: đã đánh dấu cần VPN và đưa lên web.${no ? ` ${no} video vẫn không xem được, có thể đã bị ẩn hay xoá.` : ""}`, 8000);
   });
 }
 
@@ -1607,6 +1669,8 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "moreRows") { UI.limit += 60; renderQueue(); }
   else if (a === "vpnCheck") vpnCheck();
+  else if (a === "vpnConfirm") vpnConfirm();
+  else if (a === "vpnErrs") { UI.vpnErrs = !UI.vpnErrs; renderNeed(); }
   else if (a === "vpnMark") {
     const id = el.dataset.id, v = vpnOf(id);
     const nx = v === "need" ? "free" : v === "free" ? "" : "need";

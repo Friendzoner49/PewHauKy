@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.26 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.27 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -438,3 +438,12 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Muốn tự quyết từng lần: bỏ tick "Tự tải bản mới và cài khi đóng app" trong Cài đặt > Phiên bản. App chỉ báo có
      bản mới, bạn tự bấm cài.
    - Bản 0.2.25 trở về trước vẫn cần bấm "Cập nhật lên …" một lần để lên bản này.
+
+28. BẢN 0.2.27: XEM VIDEO LỖI KHI KIỂM TRA VPN
+   - Kiểm tra VPN xong mà có "lỗi khác", đầu mục Cần làm có link "Xem N video lỗi khi kiểm tra". Bấm vào để thấy tên
+     từng video, lý do dễ hiểu (lấy từ lần kiểm tra đã lưu, không phải kiểm tra lại), nút Mở và Chép link. Cạnh link
+     của video đó trong app cũng hiện lý do.
+   - Video mà YouTube báo "Video unavailable" lúc tắt VPN thì chưa chắc là bị chặn (có thể đã bị ẩn hay xoá), nên app
+     ghi "VPN? (có thể cần)" và chưa đưa lên web. Để biết chắc: BẬT VPN, mở danh sách video lỗi, bấm "Bật VPN rồi bấm:
+     thử lại …". Video nào đọc được khi bật VPN là chắc chắn cần VPN: app tự đánh dấu và đưa lên web.
+   - Các lỗi khác (riêng tư, giới hạn tuổi, chỉ hội viên, lỗi mạng) không liên quan VPN; bạn tự xem và bấm ô VPN nếu cần.
