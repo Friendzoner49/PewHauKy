@@ -41,7 +41,7 @@ App chỉ đọc. Không tải video, không xoá tệp, không sửa gì trên 
 
 ## Tải về và chạy
 
-1. Vào [các bản phát hành của PewPew Tracker](https://github.com/Friendzoner49/youtube-chat-overlay/releases?q=tracker&expanded=true) (thẻ dạng `tracker-v0.2.23`), tải `PewPewTracker-windows-x64.zip` của bản mới nhất.
+1. Tải [**PewPewTracker-windows-x64.zip**](https://github.com/Friendzoner49/youtube-chat-overlay/releases/download/tracker-latest/PewPewTracker-windows-x64.zip) (bản mới nhất). Các bản cũ ở [đây](https://github.com/Friendzoner49/youtube-chat-overlay/releases?q=tracker&expanded=true).
 2. Giải nén cả thư mục, mở `PewPewTracker.exe`. Không cần cài đặt.
 3. Giữ `WebView2Loader.dll` và thư mục `yt-dlp` nằm cạnh `PewPewTracker.exe`.
 4. Lần đầu Windows có thể hiện "Windows protected your PC" vì exe chưa ký số: bấm **More info** rồi **Run anyway**.
