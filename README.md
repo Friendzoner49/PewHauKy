@@ -55,7 +55,7 @@ Từ bản 0.2.23, app tự kiểm tra bản mới khi mở (mỗi ngày một l
 1. Mở **Cài đặt**, mục **Phiên bản**, bấm **Cập nhật lên …**.
 2. App tải gói từ trang Releases của repo này (chỉ xét các bản có thẻ `tracker-v…`, bỏ qua bản của ChatOverlay), đối chiếu mã SHA-256, thay tệp của app rồi tự mở lại.
 
-Dữ liệu, lịch, kết nối YouTube và trang web của bạn giữ nguyên. Tệp cũ được đổi tên thành `.old` và tự xoá ở lần mở sau.
+Từ bản 0.2.26, app tự tải ngầm bản mới và cài khi bạn đóng app, không cần bấm (tắt được trong Cài đặt > Phiên bản). Dữ liệu, lịch, kết nối YouTube và trang web của bạn giữ nguyên. Tệp cũ được đổi tên thành `.old` và tự xoá ở lần mở sau.
 
 ## Dùng nhanh
 
@@ -113,11 +113,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 
 Tệp chạy nằm ở `target/…/release/pewpew-tracker.exe`. Đổi tên thành `PewPewTracker.exe`, đặt cạnh `WebView2Loader.dll` (từ gói NuGet Microsoft.Web.WebView2) và thư mục `yt-dlp` chứa [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases).
 
-Để tự cập nhật hoạt động, mỗi bản phát hành của Tracker cần:
-
-- thẻ dạng `tracker-v0.2.23`, trỏ vào nhánh `pewpew-tracker` (thẻ dạng `v1.3.1` là của ChatOverlay, và sẽ chạy quy trình dựng ChatOverlay);
-- một tệp đính kèm có tên bắt đầu bằng `PewPewTracker`, kết thúc bằng `windows-x64.zip`;
-- **bỏ tick "Set as the latest release"** khi phát hành, để nút tải "bản mới nhất" của ChatOverlay vẫn trỏ đúng.
+Phát hành bản mới: tăng `version` trong `Cargo.toml`, ghi mục mới ở cuối `docs/HUONG-DAN.txt`, đẩy lên nhánh `pewpew-tracker`. Rồi vào tab **Actions** của repo, chọn **PewPew Tracker release**, bấm **Run workflow**. GitHub tự dựng gói Windows (kèm yt-dlp mới nhất), tạo bản phát hành `tracker-v<version>` kèm `PewPewTracker-windows-x64.zip`, lấy mục cuối của HUONG-DAN làm ghi chú, và không đặt làm "latest" (để không ảnh hưởng ChatOverlay). App đang chạy sẽ tự tải bản đó và cài khi đóng app.
 
 ## Cấu trúc thư mục
 
