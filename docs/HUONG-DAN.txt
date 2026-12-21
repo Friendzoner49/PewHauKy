@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.27 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.28 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -447,3 +447,13 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      ghi "VPN? (có thể cần)" và chưa đưa lên web. Để biết chắc: BẬT VPN, mở danh sách video lỗi, bấm "Bật VPN rồi bấm:
      thử lại …". Video nào đọc được khi bật VPN là chắc chắn cần VPN: app tự đánh dấu và đưa lên web.
    - Các lỗi khác (riêng tư, giới hạn tuổi, chỉ hội viên, lỗi mạng) không liên quan VPN; bạn tự xem và bấm ô VPN nếu cần.
+
+29. BẢN 0.2.28: GHÉP CLIP VỚI BUỔI LIVE CHÍNH XÁC HƠN
+   - App xét cả cụm ngày cùng lúc rồi mới ghép, mỗi clip chỉ gắn một buổi. Thứ tự ưu tiên theo lời bạn:
+     1) đúng ngày giờ Việt Nam (với buổi có ngày thật), 2) trùng thời lượng (lệch không quá 2 giây), 3) gần ngày.
+     Buổi chỉ có ngày ước tính (dấu "?") thì ngày chưa chắc, nên trong ±3 ngày thời lượng quyết định trước.
+   - Buổi IRL hay bán hàng chỉ nhận clip Talkshow khi không buổi thường nào nhận. Ví dụ clip Talkshow 16/11 giờ gắn
+     với buổi 15/11 "Tán dóc sau chuyến Philipine", không còn bị buổi IRL Phú Quốc 16/11 giữ.
+   - Buổi chưa có clip hiện tối đa 2 clip gần đó (±2 ngày) và clip đó đang tính cho buổi nào. Thấy sai thì bấm
+     "Clip này của buổi này" để gắn tay; buổi đang giữ clip đó sẽ được ghép lại hoặc về Cần làm. Buổi bạn gắn tay có
+     link "Bỏ gắn tay" để app tự ghép lại. Các ngày bạn đã bấm Xong hay Bỏ qua vẫn giữ nguyên.

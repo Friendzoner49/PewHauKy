@@ -223,17 +223,14 @@ function build() {
   // tập từ kênh khác (file md, Minus Archive…) có ngày
   // PewPew Show cũ không vào hàng đợi talkshow mà vào mục riêng
   for (const e of episodes()) if (!SHOW_RE.test(e.show) && e.date && anchorDate && e.date <= anchorDate) { grp(e.date).md.push(e); e.links.forEach((l) => idToDate.set(l.id, e.date)); }
-  for (const [d, cs] of clipByDate) {
-    cs.forEach((c) => idToDate.set(c.id, d));
-    if (anchorDate && d <= anchorDate && byDate.has(d)) byDate.get(d).clips = cs;
-  }
+  for (const [d, cs] of clipByDate) cs.forEach((c) => idToDate.set(c.id, d));
 
   // Sau mốc đến nay: các buổi live dài từ 20 phút, gom theo ngày, so với video bạn đã làm
   const after = new Map();
   if (anchorDate) for (const [id, s] of Object.entries(streams)) {
     const d = dateOf(s);
     if (!d || d <= anchorDate || !s.src || (s.d && durSec(s.d) < MIN_SEC)) continue;
-    if (!after.has(d)) after.set(d, { date: d, streams: [], md: [], clips: clipByDate.get(d) || [], srcFiles: [], outFiles: [], after: true });
+    if (!after.has(d)) after.set(d, { date: d, streams: [], md: [], clips: [], srcFiles: [], outFiles: [], after: true });
     const ts = s.rts || s.ts;
     const night = ts ? new Date((ts + 7 * 3600) * 1000).getUTCHours() < 6 : false;
     // ngày đọc trên YouTube là giờ quốc tế: giờ Việt Nam có thể là hôm sau
@@ -241,50 +238,101 @@ function build() {
     after.get(d).streams.push({ id, title: s.t || id, dur: s.d || 0, pos: s.pos ?? 1e9, approx: isApprox(s), night, utcDay,
       ch: /pewpewgame/i.test(s.src) ? "PewPewGame" : "PewPew", note: exactDate(s) || s.ik === "title" ? "" : (s.inote || "").replace(/^PewPew(Game)?,\s*/, "") });
   }
-  for (const g of after.values()) {
-    // live bắt đầu sau 0h (giờ VN) thường được tính cho ngày hôm trước
-    if (!g.clips.length && g.streams.every((x) => x.night)) {
-      const prev = new Date(Date.parse(g.date + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
-      if (clipByDate.has(prev)) { g.clips = clipByDate.get(prev); g.nightOf = prev; }
-    }
-    if (!g.clips.length && g.streams.length && g.streams.every((x) => x.utcDay)) {
-      const next = new Date(Date.parse(g.date + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-      if (clipByDate.has(next)) { g.clips = clipByDate.get(next); g.nightOf = next; g.nextDay = true; }
-    }
-  }
-
-  // 0.2.23: ngày ước tính (sai ±3 ngày) hoặc lệch giờ: clip đã đăng ghi ngày lệch 1 đến 2 ngày vẫn khớp với buổi live.
-  // Ưu tiên clip trùng thời lượng với buổi live, rồi clip gần ngày nhất. Mỗi clip chỉ khớp một ngày, ngày đã có clip
-  // đúng ngày hoặc bạn đã tự đánh dấu thì giữ nguyên. Ngày giờ thật (không ước tính) chỉ khớp lệch khi trùng thời lượng.
+  // 0.2.28: ghép clip đã đăng với buổi live, xét cả cụm ngày cùng lúc. Thứ tự ưu tiên (theo lời bạn):
+  // 1) đúng ngày giờ Việt Nam, với buổi có ngày thật; 2) trùng thời lượng (lệch không quá 2 giây; nhiều phiên
+  // thuần talkshow thì clip dài đúng bằng live). Buổi chỉ có ngày ước tính (sai ±3 ngày) thì ngày chưa chắc,
+  // nên trong khoảng đó thời lượng quyết định trước; 3) gần ngày (ngày ước tính, hoặc live sau 0h tính cho hôm trước),
+  // Buổi nhận ra là IRL hay bán hàng (theo tiêu đề) chỉ nhận clip Talkshow khi không buổi thường nào nhận clip đó.
+  // Buổi thường vẫn nhận được clip IRL (nhiều buổi IRL có tiêu đề không ghi IRL, ví dụ "Sydney Harbour"),
+  // nhưng xếp sau buổi IRL nếu ngang điểm.
+  // Mỗi clip chỉ gắn một buổi. Clip bạn tự gắn (bấm "Clip này của buổi này") được giữ trước tiên.
   {
-    const used = new Set();
-    for (const g of [...byDate.values(), ...after.values()]) for (const c of g.clips) used.add(c.id);
     const dayN = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
+    const groups = [...byDate.values(), ...after.values()].filter((g) => g.streams.length || g.md.length);
+    const clipById = new Map(clips.map((c) => [c.id, c]));
+    const used = new Set();
+    for (const g of groups) {
+      g.clips = [];
+      const pin = marks[g.date] && marks[g.date].clip && clipById.get(marks[g.date].clip);
+      if (pin && !used.has(pin.id)) {
+        g.clips = [pin]; g.pinned = true; used.add(pin.id);
+        if (pin.date && pin.date !== g.date) { g.nightOf = pin.date; g.fuzzy = Math.abs(dayN(pin.date) - dayN(g.date)); }
+      }
+    }
+    const kindOf = (g) => {
+      const sp = g.streams.filter((x) => spType(x.title)).length;
+      return !g.streams.length ? "talk" : sp === g.streams.length ? "sp" : sp ? "any" : "talk";
+    };
     const pairs = [];
-    for (const g of [...byDate.values(), ...after.values()]) {
-      if (g.clips.length || !g.streams.length || (marks[g.date] && marks[g.date].s)) continue;
+    for (const g of groups) {
+      if (g.clips.length) continue;
+      const kind = kindOf(g);
       const approx = g.streams.some((x) => x.approx);
-      const sp = g.streams.every((x) => spType(x.title));
+      const night = g.streams.length && g.streams.every((x) => x.night);
+      const utcDay = g.streams.length && g.streams.every((x) => x.utcDay);
       const durs = g.streams.map((x) => durSec(x.dur)).filter(Boolean);
       const total = durs.reduce((a, x) => a + x, 0);
       for (const c of clips) {
         if (!c.date || used.has(c.id)) continue;
         const ct = clipType(c.title);
-        if (ct === "show" || (sp ? !ct : !!ct)) continue;
-        const dd = Math.abs(dayN(c.date) - dayN(g.date));
-        if (dd < 1 || dd > 2) continue;
+        if (ct === "show") continue;
+        const spTalk = kind === "sp" && !ct;
+        const mismatch = kind === "talk" && !!ct ? 1 : 0;
+        let dd = Math.abs(dayN(c.date) - dayN(g.date));
+        // live sau 0h giờ VN: clip thường ghi ngày hôm trước; ngày đọc theo giờ quốc tế: có thể là hôm sau
+        const shifted = (night && dayN(c.date) === dayN(g.date) - 1) || (utcDay && dayN(c.date) === dayN(g.date) + 1);
+        if (shifted) dd = 0;
         const cd = durSec(c.dur);
-        const durOk = cd > 0 && (durs.some((x) => Math.abs(x - cd) <= 90) || Math.abs(total - cd) <= 90);
-        if (!approx && !durOk) continue;
-        pairs.push({ g, c, dd, score: (durOk ? 0 : 10) + dd });
+        const diff = cd > 0 && durs.length ? Math.min(...durs.map((x) => Math.abs(x - cd)), Math.abs(total - cd)) : Infinity;
+        const strong = diff <= 2;
+        let score;
+        if (dd === 0 && !approx) score = strong ? 0 : 1;                 // đúng ngày thật (giờ VN)
+        else if (strong && dd <= (approx ? 3 : 2)) score = 10 + dd;      // trùng thời lượng
+        else if (dd === 0) score = 100 + (diff <= 90 ? 0 : 1);           // đúng ngày ước tính
+        else if (dd <= 2 && diff <= 90) score = 200 + dd;                // gần ngày, thời lượng gần
+        else if (dd <= (approx ? 3 : 1)) score = 300 + dd;               // gần ngày (ngày ước tính, hoặc lệch 1 ngày)
+        else continue;
+        if (spTalk) score += 1000; // chỉ khi không còn buổi thường nào nhận
+        pairs.push({ g, c, dd, shifted, score, mismatch });
       }
     }
-    pairs.sort((a, b) => a.score - b.score);
-    const taken = new Set();
+    // ngang điểm: ưu tiên buổi có ngày sau ngày ghi trên clip (live qua 0h, clip thường ghi ngày hôm trước)
+    const after1 = (p) => (p.g.date > p.c.date ? 0 : 1);
+    pairs.sort((a, b) => a.score - b.score || a.mismatch - b.mismatch || after1(a) - after1(b) || a.dd - b.dd || (a.g.date < b.g.date ? -1 : 1));
+    // một buổi nhận một clip; ngày có nhiều buổi live (gộp chung một nhóm) thì nhận thêm clip đúng ngày, tối đa bằng số buổi
     for (const p of pairs) {
-      if (taken.has(p.g) || used.has(p.c.id)) continue;
-      taken.add(p.g); used.add(p.c.id);
-      Object.assign(p.g, { clips: [p.c], nightOf: p.c.date, fuzzy: p.dd });
+      if (used.has(p.c.id)) continue;
+      if (p.g.clips.length && (p.dd !== 0 || p.g.clips.length >= Math.max(1, p.g.streams.length) || p.g.clips[0].date !== p.c.date)) continue;
+      used.add(p.c.id);
+      if (p.g.clips.length) { p.g.clips.push(p.c); continue; }
+      p.g.clips = [p.c];
+      if (p.c.date !== p.g.date) { p.g.nightOf = p.c.date; if (p.shifted && p.c.date > p.g.date) p.g.nextDay = true; if (!p.shifted) p.g.fuzzy = Math.abs(dayN(p.c.date) - dayN(p.g.date)); }
+      if (p.score === 0 || (p.score >= 10 && p.score < 100)) p.g.durMatch = true;
+    }
+    // ngày có hai clip trở lên (ví dụ hai buổi live cùng ngày gộp làm hai clip): clip còn lại cùng ngày, hợp loại, gắn thêm
+    for (const g of groups) {
+      if (!g.clips.length || g.pinned) continue;
+      const kind = kindOf(g);
+      for (const c of clipByDate.get(g.date) || []) {
+        if (used.has(c.id)) continue;
+        const ct = clipType(c.title);
+        if (ct === "show" || (kind === "sp" && !ct)) continue;
+        used.add(c.id); g.clips.push(c);
+      }
+    }
+    // gợi ý cho buổi chưa có clip: clip gần đó (±3 ngày, hợp loại) đang gắn với buổi nào, để bạn đổi nếu sai
+    const holder = new Map();
+    for (const g of groups) for (const c of g.clips) holder.set(c.id, g);
+    for (const g of groups) {
+      if (g.clips.length) continue;
+      const kind = kindOf(g);
+      // tối đa 2 clip gần nhất trong ±2 ngày
+      g.near = clips.filter((c) => {
+        if (!c.date || Math.abs(dayN(c.date) - dayN(g.date)) > 2) return false;
+        const ct = clipType(c.title);
+        return ct !== "show" && !(kind === "sp" && !ct);
+      }).sort((a, b) => Math.abs(dayN(a.date) - dayN(g.date)) - Math.abs(dayN(b.date) - dayN(g.date))).slice(0, 2)
+        .map((c) => ({ c, by: holder.get(c.id) || null }));
     }
   }
 
@@ -1023,6 +1071,9 @@ function rowHtml(g, chip) {
   else if (st === "done") status = `<span class="chip ok">Đã xong</span> <a class="small" data-act="mark" data-d="${g.date}" data-s="">Hoàn tác</a>`;
   else if (st === "skip") status = `<span class="chip nt" title="Bạn bấm Bỏ qua vì buổi này không có talkshow: tính là xong">live-no-talkshow</span> <a class="small" data-act="mark" data-d="${g.date}" data-s="">Hoàn tác</a>`;
   else status = `<button class="small" data-act="mark" data-d="${g.date}" data-s="done">Xong</button><button class="small" data-act="mark" data-d="${g.date}" data-s="skip" title="Không có đoạn talkshow: tính là xong">Bỏ qua</button>`;
+  if (st === "clip" && g.pinned) status += ` <a class="small" data-act="mark" data-d="${g.date}" data-s="" title="Bạn đã gắn clip này cho buổi này; bỏ gắn thì app tự ghép lại">Bỏ gắn tay</a>`;
+  // buổi chưa có clip: clip gần đó (±3 ngày) đang tính cho buổi nào, để bạn thấy và đổi nếu app ghép sai
+  if (st === "todo" && g.near && g.near.length) status += g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a> ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a></div>`).join("");
   const files = [g.srcFiles.length ? `<span class="chip info">Nguồn ${fmtGB(g.srcBytes)}</span>` : "", g.outFiles.length ? `<span class="chip info">Có thành phẩm</span>` : ""].join("");
   return `<div class="q${cls}${M.next === g ? " is-next" : ""}" data-key="${g.date}" data-kind="talk"${chip ? "" : ` id="d-${g.date}"`}>
     <div class="qd">${chip ? `<span class="tchip t-talk">Talkshow</span>` : ""}<span class="dt">${fmtDate(g.date)}${g.approx ? "?" : ""}</span><span class="wd">${weekday(g.date)}</span>${g.isAnchor ? `<span class="chip">mốc</span>` : ""}${g.approx ? `<span class="small muted">ước tính</span>` : ""}${g.after && g.recent && st === "todo" ? `<span class="small muted">mới live</span>` : ""}</div>
@@ -1669,6 +1720,12 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "moreRows") { UI.limit += 60; renderQueue(); }
   else if (a === "vpnCheck") vpnCheck();
+  else if (a === "pinClip") {
+    const c = M.clips && M.clips.find ? M.clips.find((x) => x.id === el.dataset.id) : null;
+    await saveMark(el.dataset.d, "done", { clip: el.dataset.id, note: `Bạn gắn clip${c && c.date ? " " + fmtDate(c.date) : ""} cho buổi này` });
+    render();
+    toast(`Đã gắn clip cho buổi ${fmtDate(el.dataset.d)}. Buổi đang giữ clip đó (nếu có) sẽ được ghép lại hoặc về Cần làm.`, 6000);
+  }
   else if (a === "vpnConfirm") vpnConfirm();
   else if (a === "vpnErrs") { UI.vpnErrs = !UI.vpnErrs; renderNeed(); }
   else if (a === "vpnMark") {
