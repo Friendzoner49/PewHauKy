@@ -568,11 +568,26 @@ function accessChip(id) {
   return `<span class="chip ${cls}" title="${esc(a.msg || "")}">${name} · ${ago(a.at)}</span>`;
 }
 const isGeo = (id) => !!((ST.streams || {})[id] || {}).geo || id === settings().vpnRefId;
+// 0.2.23: video nào cần VPN (bị chặn khi tải ở ngoài Việt Nam). "need" / "free" do bạn đánh dấu hoặc do lần kiểm tra
+// khi tắt VPN; chưa có thì dựa vào lần yt-dlp báo bị chặn vùng (geo). Thẻ Cần tải trên web chỉ gửi video cần VPN
+// hoặc chưa rõ; video chắc chắn không cần VPN thì bạn tự tải nên không gửi.
+function vpnOf(id) {
+  const m = (ST.vpn || {})[id];
+  if (m === "need" || m === "free") return m;
+  return isGeo(id) ? "need" : "";
+}
+function vpnChip(id) {
+  const v = vpnOf(id);
+  const tip = "Bấm để đổi: cần VPN, không cần VPN, chưa rõ. Thẻ Cần tải trên web chỉ hiện video cần VPN hoặc chưa rõ.";
+  if (v === "need") return `<a class="chip warn" data-act="vpnMark" data-id="${id}" title="Video này bị chặn khi tải ngoài Việt Nam. ${tip}">Cần VPN</a>`;
+  if (v === "free") return `<a class="chip" data-act="vpnMark" data-id="${id}" title="Tải được không cần VPN, bạn tự tải. ${tip}">Không cần VPN</a>`;
+  return `<a class="chip ghost" data-act="vpnMark" data-id="${id}" title="Chưa rõ có cần VPN không. ${tip}">VPN?</a>`;
+}
 function streamLine(id, title, sec, est, extra = "", note = "") {
   const geo = isGeo(id);
   return `<div class="st"><a class="t" data-act="open" data-id="${id}" title="Mở trên YouTube">${esc(title)}</a>
     <span class="meta">${fmtDur(sec)}${est ? ` · ~${est.toFixed(1)} GB` : ""}${extra}</span>${note ? `<span class="note small warn">${esc(note)}</span>` : ""}
-    ${geo ? `<span class="geo"><span class="chip warn" title="Video này bị chặn khi xem ngoài Việt Nam, cần VPN">Cần VPN</span>${accessChip(id)}</span>` : ""}
+    <span class="geo">${vpnChip(id)}${geo ? accessChip(id) : ""}</span>
     <span class="btns"><button class="small" data-act="open" data-id="${id}">Mở</button><button class="small" data-act="copy" data-id="${id}">Chép link</button>${geo && ST.ytdlpFound ? `<button class="small" data-act="checkOne" data-id="${id}" title="Chỉ đọc thông tin, không tải">Kiểm tra</button>` : ""}</span></div>`;
 }
 function groupLinks(g) {
@@ -886,6 +901,10 @@ function renderNeed() {
   if (folded("need")) { el.innerHTML = html; return; }
   const dc = dlCount(L.map((x) => (x.kind === "non" ? x.it.key : x.g.date)));
   if (dc) html += `<div class="small muted note-after">Người tải trên web: ${dc}</div>`;
+  if (webOn()) {
+    const unk = vpnUnknownIds().length;
+    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video cần VPN${unk ? ` và ${unk} video chưa rõ` : ""}. ${unk ? `<a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">Tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm` : "Bấm"} ô VPN ở từng video để đổi.</div>`;
+  }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
   html += sbox("need", L, (x) => dragRow(dlTag(x.kind === "non" ? spRow(x.it) : rowHtml(x.g, true).replace('class="q', 'class="q talk'), x.kind === "non" ? x.it.key : x.g.date)));
   el.innerHTML = html;
@@ -1148,7 +1167,8 @@ function webSnapshot() {
     const main = links.filter((l) => !l.alt);
     return { key, t, name, title: gTitle(g) || (links[0] && links[0].label) || "", date: g.date || "", postOn, links, gb: Math.round(main.reduce((a, l) => a + (l.min / 60) * gbh, 0) * 10) / 10 };
   };
-  for (const r of planRows(80)) dl.push(dlRow(r.g, r.t, r.name, r.key, r.postOn));
+  // chỉ gửi video cần VPN hoặc chưa rõ; video chắc chắn tải được không cần VPN thì bạn tự tải
+  for (const r of planRows(80)) if (dlNeedsHelper(r.g)) dl.push(dlRow(r.g, r.t, r.name, r.key, r.postOn));
   WEB.keys = keys;
   // ba ô theo dõi của các video có trên trang
   const prog = {}, all = ST.prog || {};
@@ -1158,6 +1178,51 @@ function webSnapshot() {
   // trang web bản cũ (trước bản 7) lưu nguyên lịch công khai, nên chỉ gửi link Drive khi trang đã lên bản 7
   return { v: 1, dl, drive: ((ST.web || {}).remoteVersion || 0) >= 7 ? M.cfg.driveUrl || "" : "", at: Math.floor(Date.now() / 1000), app: ST.appVersion || "", yt: ytOn(), lastTaken: C.lastTaken, counts: { non: M.needNon || 0, talk: M.needTalk || 0 }, days, need, prog };
 }
+// Một mục cần người tải ở Việt Nam khi có bản chính (không phải dự phòng) cần VPN hoặc chưa rõ.
+function dlNeedsHelper(g) {
+  const main = webLinks(g).filter((l) => !l.alt);
+  return !main.length || main.some((l) => vpnOf(l.id) !== "free");
+}
+// Video của các mục sắp tải mà chưa rõ có cần VPN không (bản chính).
+function vpnUnknownIds() {
+  const ids = [];
+  for (const r of planRows(80)) for (const l of webLinks(r.g)) if (!l.alt && !vpnOf(l.id) && !ids.includes(l.id)) ids.push(l.id);
+  return ids;
+}
+async function vpnSave(map) {
+  ST.vpn = { ...(ST.vpn || {}) };
+  for (const [k, v] of Object.entries(map)) { if (v) ST.vpn[k] = v; else delete ST.vpn[k]; }
+  await api("/api/save", { vpn: map });
+  if (!WEB.busy) webPushSoon();
+}
+// Kiểm tra khi đã TẮT VPN: đọc thông tin (không tải) video mốc kiểm tra VPN và các video chưa rõ. Video mốc bị chặn
+// nghĩa là VPN đang tắt, nên video nào đọc được là không cần VPN, video bị chặn vùng là cần VPN.
+function vpnCheck() {
+  const ref = settings().vpnRefId;
+  const ids = vpnUnknownIds().slice(0, 60);
+  if (!ids.length) { toast("Các video sắp tải đều đã rõ có cần VPN hay không."); return; }
+  if (!ST.ytdlpFound) { toast("Cần yt-dlp để kiểm tra (xem Cài đặt)."); return; }
+  const t0 = Math.floor(Date.now() / 1000) - 5;
+  startJob({ kind: "check", ids: [ref, ...ids] }, async () => {
+    const A = ST.access || {};
+    const r = A[ref];
+    if (!r || r.at < t0 || r.s === "net" || r.s === "bot") { toast("Không đọc được video mốc kiểm tra VPN, chưa ghi gì. Thử lại sau.", 6000); return; }
+    if (r.s === "ok") { toast("VPN đang bật nên không phân biệt được. Tắt VPN rồi bấm lại.", 6000); return; }
+    const map = {};
+    let need = 0, free = 0;
+    for (const id of ids) {
+      const a = A[id];
+      if (!a || a.at < t0) continue;
+      if (a.s === "ok") { map[id] = "free"; free++; }
+      else if (a.s === "region" || (a.s === "unavailable" && isGeo(id))) { map[id] = "need"; need++; }
+    }
+    await vpnSave(map);
+    render();
+    const left = ids.length - need - free;
+    toast(`Đã kiểm tra: ${need} video cần VPN, ${free} video không cần.${left ? ` ${left} video chưa rõ (lỗi khác), vẫn để trên web.` : ""}`, 7000);
+  });
+}
+
 // Ngày đăng dự kiến của các video chưa làm: các ngày gợi ý trên Lịch đăng, rồi kéo dài tiếp theo cùng quy tắc
 // (thứ 3, thứ 5 Non-Talkshow, ngày khác talkshow). Dùng cho thẻ Cần tải trên web và màu đếm ngược trong app.
 function planRows(max) {
@@ -1522,6 +1587,15 @@ document.addEventListener("click", async (ev) => {
     await saveSettings({ anchorId: id }); UI.limit = 60; delete SB.queue; render(); toast(`Mốc mới: ${fmtDate(g.date)}.`);
   }
   else if (a === "moreRows") { UI.limit += 60; renderQueue(); }
+  else if (a === "vpnCheck") vpnCheck();
+  else if (a === "vpnMark") {
+    const id = el.dataset.id, v = vpnOf(id);
+    const nx = v === "need" ? "free" : v === "free" ? "" : "need";
+    // bỏ đánh dấu một video bị yt-dlp báo chặn vùng thì nó vẫn là "cần VPN", nên ghi hẳn "free"
+    await vpnSave({ [id]: nx || (isGeo(id) ? "free" : null) });
+    render();
+    toast(nx === "need" ? "Đã đánh dấu cần VPN: video này có trên thẻ Cần tải của web." : nx === "free" ? "Đã đánh dấu không cần VPN: video này không lên web, bạn tự tải." : "Đã để chưa rõ: video này vẫn có trên web.", 4000);
+  }
   else if (a === "spMark") {
     const k = el.dataset.k, s2 = el.dataset.s;
     await saveMark(k, s2, s2 === "done" && el.dataset.on ? { on: el.dataset.on } : null);

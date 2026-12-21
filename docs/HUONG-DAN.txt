@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.23 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.24 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -414,3 +414,13 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    Cài đặt tự lưu
    - Bấm ra ngoài hộp Cài đặt là tự lưu những gì bạn vừa sửa rồi đóng. Có ô sai (ví dụ link Drive không
      đúng) thì app báo và giữ hộp mở. Muốn bỏ thay đổi thì bấm "Đóng không lưu".
+
+25. BẢN 0.2.24: THẺ CẦN TẢI TRÊN WEB CHỈ CÒN VIDEO CẦN VPN
+   - Video không bị chặn ngoài Việt Nam thì bạn tự tải được, nên không cần người tải hộ. Thẻ Cần tải trên web giờ
+     chỉ còn video cần VPN, và video app chưa biết có cần VPN hay không (để không sót).
+   - Cạnh mỗi link trong app có ô VPN: "Cần VPN", "Không cần VPN" hoặc "VPN?" (chưa rõ). Bấm vào ô để đổi.
+     Video yt-dlp từng báo "bị chặn theo vùng" tự là "Cần VPN".
+   - Kiểm tra tự động: TẮT VPN, rồi ở đầu mục Cần làm bấm "Tắt VPN rồi bấm vào đây để kiểm tra". App đọc thông tin
+     (không tải) video kiểm tra VPN và tối đa 60 video chưa rõ. Video đọc được là "Không cần VPN", video bị chặn vùng là
+     "Cần VPN". Nếu VPN vẫn đang bật, app báo và không ghi gì.
+   - Trang web không cần tải lên lại. Lịch trên web tự cập nhật sau khi bạn đổi.

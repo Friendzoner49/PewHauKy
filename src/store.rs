@@ -47,7 +47,8 @@ pub fn patch(p: &Value) -> Result<(), String> {
     let Some(obj) = p.as_object() else { return Err("Dữ liệu không hợp lệ".into()) };
     with(|v| {
         for (k, val) in obj {
-            if !matches!(k.as_str(), "settings" | "marks" | "prog") {
+            // vpn: video nào cần VPN mới tải được ở ngoài Việt Nam ("need" / "free"), bạn tự đánh dấu hoặc app kiểm tra
+            if !matches!(k.as_str(), "settings" | "marks" | "prog" | "vpn") {
                 continue;
             }
             let Some(src) = val.as_object() else { continue };
