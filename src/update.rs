@@ -110,6 +110,7 @@ fn status_json(info: &Value) -> Value {
         "current": VERSION, "latest": latest, "newer": !latest.is_empty() && newer(&latest),
         "checkedAt": info["checkedAt"], "notes": info["notes"], "size": info["size"], "err": if st.state == "error" { json!(st.err) } else { info["err"].clone() },
         "state": if st.state.is_empty() { "idle".to_string() } else { st.state }, "done": st.done, "total": st.total,
+        "ready": ready_version().unwrap_or_default(),
     })
 }
 
@@ -200,11 +201,64 @@ fn fail(e: String) {
     });
 }
 
-/// Bắt đầu cài bản mới (bạn đã bấm đồng ý trong app).
-pub fn install() -> Result<Value, String> {
+// 0.2.26: tự tải sẵn bản mới (đã kiểm SHA-256, đã giải nén) vào thư mục update\san, rồi cài khi bạn đóng app.
+// Không ngắt việc đang làm, không đụng tới dữ liệu. Cài lỗi thì các tệp cũ được trả lại, app cũ vẫn chạy.
+fn ready_dir() -> PathBuf {
+    data_dir().join("update").join("san")
+}
+fn ready_info() -> Option<(String, PathBuf)> {
+    let d = ready_dir();
+    let v: Value = serde_json::from_slice(&std::fs::read(d.join("ready.json")).ok()?).ok()?;
+    let ver = v["version"].as_str()?.to_string();
+    let src = PathBuf::from(v["src"].as_str()?);
+    (newer(&ver) && src.starts_with(&d) && src.is_dir()).then_some((ver, src))
+}
+fn ready_version() -> Option<String> {
+    ready_info().map(|(v, _)| v)
+}
+
+/// Tải sẵn bản mới để cài khi đóng app (app tự gọi khi thấy bản mới, nếu bạn để bật "tự cập nhật").
+pub fn prepare() -> Result<Value, String> {
     let v = load();
+    if ready_version().as_deref() == v["latest"].as_str() {
+        return Ok(status_json(&v));
+    }
+    let (url, sha) = checked_target(&v)?;
+    begin(&v)?;
     let latest = v["latest"].as_str().unwrap_or("").to_string();
-    if !newer(&latest) {
+    std::thread::spawn(move || {
+        let r = (|| -> Result<(), String> {
+            let d = ready_dir();
+            let _ = std::fs::remove_dir_all(&d);
+            let src = fetch(&url, &sha, &d)?;
+            std::fs::write(d.join("ready.json"), json!({"version": latest, "src": src.to_string_lossy()}).to_string())
+                .map_err(|e| format!("Không ghi được tệp tạm: {e}"))?;
+            log(&format!("update: {latest} ready, installs when the app closes"));
+            set(|s| s.state = "ready".into());
+            Ok(())
+        })();
+        if let Err(e) = r {
+            let _ = std::fs::remove_dir_all(ready_dir());
+            fail(e);
+        }
+    });
+    Ok(status_json(&v))
+}
+
+/// Gọi khi cửa sổ app đã đóng: có bản tải sẵn thì thay tệp (không mở lại app). Lần mở sau là bản mới.
+pub fn install_on_exit() {
+    let Some((ver, src)) = ready_info() else { return };
+    let dst = crate::config().exe_dir.clone();
+    match replace_all(&src, &dst) {
+        Ok(()) => log(&format!("update: installed {ver} on exit")),
+        Err(e) => log(&format!("update: install on exit failed, old version kept: {e}")),
+    }
+    let _ = std::fs::remove_dir_all(data_dir().join("update"));
+}
+
+/// Link và mã SHA-256 của gói bản mới, đã kiểm là đúng chỗ.
+fn checked_target(v: &Value) -> Result<(String, String), String> {
+    if !newer(v["latest"].as_str().unwrap_or("")) {
         return Err("Không có bản nào mới hơn bản đang dùng.".into());
     }
     let url = v["url"].as_str().unwrap_or("").to_string();
@@ -215,14 +269,44 @@ pub fn install() -> Result<Value, String> {
     if sha.len() != 64 {
         return Err("GitHub không ghi mã SHA-256 cho gói này, app không cài để tránh tệp hỏng.".into());
     }
-    {
-        let mut g = ST.lock().unwrap();
-        let s = g.get_or_insert_with(St::default);
-        if matches!(s.state.as_str(), "downloading" | "installing" | "restarting") {
-            return Err("Đang cập nhật rồi.".into());
-        }
-        *s = St { state: "downloading".into(), done: 0, total: v["size"].as_u64().unwrap_or(0), err: String::new() };
+    Ok((url, sha))
+}
+fn begin(v: &Value) -> Result<(), String> {
+    let mut g = ST.lock().unwrap();
+    let s = g.get_or_insert_with(St::default);
+    if matches!(s.state.as_str(), "downloading" | "installing" | "restarting") {
+        return Err("Đang cập nhật rồi.".into());
     }
+    *s = St { state: "downloading".into(), done: 0, total: v["size"].as_u64().unwrap_or(0), err: String::new() };
+    Ok(())
+}
+
+/// Bắt đầu cài bản mới ngay và mở lại app (bạn đã bấm đồng ý trong app).
+pub fn install() -> Result<Value, String> {
+    let v = load();
+    let latest = v["latest"].as_str().unwrap_or("").to_string();
+    if !newer(&latest) {
+        return Err("Không có bản nào mới hơn bản đang dùng.".into());
+    }
+    if let Some((_, src)) = ready_info().filter(|(r, _)| *r == latest) {
+        {
+            let mut g = ST.lock().unwrap();
+            let s = g.get_or_insert_with(St::default);
+            if matches!(s.state.as_str(), "downloading" | "installing" | "restarting") {
+                return Err("Đang cập nhật rồi.".into());
+            }
+            s.state = "installing".into();
+            s.err.clear();
+        }
+        std::thread::spawn(move || {
+            if let Err(e) = finish_install(&src, &data_dir().join("update")) {
+                fail(e);
+            }
+        });
+        return Ok(status_json(&v));
+    }
+    let (url, sha) = checked_target(&v)?;
+    begin(&v)?;
     std::thread::spawn(move || {
         if let Err(e) = run_install(&url, &sha) {
             fail(e);
@@ -248,7 +332,13 @@ fn sha256_file(p: &Path) -> Result<String, String> {
 fn run_install(url: &str, sha: &str) -> Result<(), String> {
     let dir = data_dir().join("update");
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục tạm: {e}"))?;
+    let src = fetch(url, sha, &dir)?;
+    finish_install(&src, &dir)
+}
+
+/// Tải gói vào dir, kiểm SHA-256, giải nén; trả về thư mục chứa tệp chạy của app trong gói.
+fn fetch(url: &str, sha: &str, dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Không tạo được thư mục tạm: {e}"))?;
     let zip = dir.join("goi.zip");
     // tải (curl tự theo chuyển hướng của GitHub); đếm tiến độ bằng kích thước tệp
     let mut child = crate::util::command(&curl_path())
@@ -289,9 +379,19 @@ fn run_install(url: &str, sha: &str) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_name = exe.file_name().ok_or("exe")?.to_os_string();
     let src = find_root(&new, &exe_name, 0).ok_or("Gói không có tệp chạy của app.")?;
+    let _ = std::fs::remove_file(&zip);
+    Ok(src)
+}
+
+/// Thay tệp của app bằng gói đã giải nén rồi mở lại app.
+fn finish_install(src: &Path, dir: &Path) -> Result<(), String> {
+    set(|s| s.state = "installing".into());
+    // lấy tên tệp chạy trước khi đổi tên tệp cũ thành .old
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_name = exe.file_name().ok_or("exe")?.to_os_string();
     let dst = crate::config().exe_dir.clone();
-    replace_all(&src, &dst)?;
-    let _ = std::fs::remove_dir_all(&dir);
+    replace_all(src, &dst)?;
+    let _ = std::fs::remove_dir_all(dir);
     log("update: installed, restarting");
     set(|s| s.state = "restarting".into());
     if std::env::var_os("PPT_UPDATE_NO_RESTART").is_some() {

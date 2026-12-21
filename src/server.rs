@@ -128,6 +128,12 @@ fn handle(mut req: Request) {
         "/api/update/check" => update::check(&b),
         "/api/update/status" => update::status(),
         "/api/update/install" => update::install(),
+        "/api/update/prepare" => update::prepare(),
+        // chỉ để thử trên máy dựng (khi đặt PPT_UPDATE_TEST_BASE): giả lập lúc đóng app
+        "/api/update/exit-test" if std::env::var_os("PPT_UPDATE_TEST_BASE").is_some() => {
+            update::install_on_exit();
+            Ok(json!({"ok": true}))
+        }
         "/api/tt/status" => tt::status(),
         "/api/tt/read" => tt::read(&b),
         "/api/tt/srt" => tt::srt(&b),

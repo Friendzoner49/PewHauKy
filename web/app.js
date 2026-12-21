@@ -1334,6 +1334,7 @@ function updLine() {
   if (u.state === "installing") return `Đang cài bản ${esc(u.latest)}…`;
   if (u.state === "restarting") return `Đã cài bản ${esc(u.latest)}, app đang mở lại…`;
   if (u.state === "error") return `<span class="bad-t">${esc(u.err || "Cập nhật lỗi")}</span>`;
+  if (u.ready && u.ready === u.latest) return `Đang dùng ${esc(cur)}. Đã tải sẵn bản <b>${esc(u.ready)}</b>: app tự cài khi bạn đóng app, lần mở sau là bản mới.`;
   if (u.newer) return `Đang dùng ${esc(cur)}. Có bản mới <b>${esc(u.latest)}</b>.`;
   if (u.err) return `Đang dùng ${esc(cur)}. <span class="bad-t">${esc(u.err)}</span>`;
   if (u.checkedAt) return `Đang dùng ${esc(cur)}, là bản mới nhất (kiểm tra ${ago(u.checkedAt)}).`;
@@ -1344,16 +1345,19 @@ function updSettings() {
   const busy = ["downloading", "installing", "restarting"].includes(u.state);
   return `<div class="ytbox" id="updBox"><div>${updLine()}</div>
     ${u.newer && u.notes ? `<details class="small"><summary>Có gì mới trong ${esc(u.latest)}</summary><pre class="updnotes">${esc(u.notes)}</pre></details>` : ""}
-    <div class="row" style="margin-top:6px"><button data-act="updCheck" ${busy ? "disabled" : ""}>Kiểm tra bản mới</button>${u.newer ? `<button class="primary" data-act="updInstall" ${busy ? "disabled" : ""}>Cập nhật lên ${esc(u.latest)}</button>` : ""}</div>
-    <p class="small muted">App tự kiểm tra mỗi ngày một lần khi mở. Cập nhật chỉ thay tệp của app, không đụng tới dữ liệu, lịch, kết nối YouTube hay trang web của bạn. Gói tải về được đối chiếu mã SHA-256 trước khi cài.</p></div>`;
+    <div class="row" style="margin-top:6px"><button data-act="updCheck" ${busy ? "disabled" : ""}>Kiểm tra bản mới</button>${u.newer ? `<button class="primary" data-act="updInstall" ${busy ? "disabled" : ""}>${u.ready === u.latest ? "Cài ngay và mở lại" : `Cập nhật lên ${esc(u.latest)}`}</button>` : ""}</div>
+    <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="s-autoupd"${settings().autoUpdate === false ? "" : " checked"}> Tự tải bản mới và cài khi đóng app (không hỏi, không ngắt việc đang làm)</label>
+    <p class="small muted">App tự kiểm tra mỗi ngày một lần khi mở. Cập nhật chỉ thay tệp của app, không đụng tới dữ liệu, lịch, kết nối YouTube hay trang web của bạn. Gói tải về được đối chiếu mã SHA-256 trước khi cài; cài lỗi thì tệp cũ được trả lại.</p></div>`;
 }
 function renderUpd() {
   const b = $("#updBtn");
   const u = UPD.st || {};
   if (b) {
     const busy = ["downloading", "installing", "restarting"].includes(u.state);
-    b.classList.toggle("hidden", !(u.newer || busy));
-    b.textContent = busy ? (u.state === "downloading" && u.total ? `Đang tải ${Math.round(((u.done || 0) / u.total) * 100)}%` : "Đang cập nhật…") : `Có bản mới ${u.latest || ""}`;
+    const ready = u.ready && u.ready === u.latest;
+    // đang tải sẵn ngầm thì không hiện nút trên đầu cho đỡ rối, chỉ hiện trong Cài đặt
+    b.classList.toggle("hidden", !(u.newer || busy) || (UPD.bg && u.state === "downloading"));
+    b.textContent = ready ? `Bản ${u.ready} cài khi đóng app` : busy ? (u.state === "downloading" && u.total ? `Đang tải ${Math.round(((u.done || 0) / u.total) * 100)}%` : "Đang cập nhật…") : `Có bản mới ${u.latest || ""}`;
     b.disabled = busy;
   }
   // chỉ vẽ lại ô Phiên bản, để không xoá những gì bạn đang gõ dở trong Cài đặt
@@ -1364,14 +1368,28 @@ async function updCheck(force, quiet) {
   try { UPD.st = await api("/api/update/check", { force: !!force }); }
   catch (e) { UPD.st = { ...(UPD.st || {}), err: e.message }; if (!quiet) toast(e.message, 5000); }
   renderUpd();
+  if (!quiet) updAuto();
   if (!quiet && UPD.st && !UPD.st.err) toast(UPD.st.newer ? `Có bản mới ${UPD.st.latest}.` : "Bạn đang dùng bản mới nhất.", 4000);
+}
+// Có bản mới mà bạn để bật tự cập nhật: tải sẵn ngầm, cài khi đóng app.
+async function updAuto() {
+  const u = UPD.st || {};
+  if (settings().autoUpdate === false || !u.newer || u.err || (u.ready && u.ready === u.latest)) return;
+  if (["downloading", "installing", "restarting"].includes(u.state)) return;
+  try { UPD.st = await api("/api/update/prepare", {}); UPD.bg = true; } catch { return; }
+  renderUpd(); updPoll();
 }
 async function updInstall() {
   const u = UPD.st || {};
   if (!u.newer) return;
+  if (u.ready && u.ready === u.latest) {
+    if (!confirm(`Cài bản ${u.latest} ngay và mở lại app?\n\nBản này đã tải sẵn và đã kiểm tra. Dữ liệu của bạn giữ nguyên.`)) return;
+    try { UPD.st = await api("/api/update/install", {}); } catch (e) { toast(e.message, 6000); return; }
+    UPD.bg = false; renderUpd(); updPoll(); return;
+  }
   if (!confirm(`Cập nhật PewPew Tracker lên ${u.latest}?\n\nApp sẽ tải gói khoảng ${fmtGB(u.size || 0)} từ GitHub, kiểm tra mã SHA-256, thay tệp của app rồi tự mở lại. Dữ liệu của bạn giữ nguyên.`)) return;
   try { UPD.st = await api("/api/update/install", {}); } catch (e) { toast(e.message, 6000); return; }
-  renderUpd(); updPoll();
+  UPD.bg = false; renderUpd(); updPoll();
 }
 async function updPoll() {
   clearTimeout(UPD.timer);
@@ -1380,6 +1398,7 @@ async function updPoll() {
   const s = (UPD.st || {}).state;
   if (s === "downloading" || s === "installing" || s === "restarting") UPD.timer = setTimeout(updPoll, 1000);
   else if (s === "error") toast(UPD.st.err || "Cập nhật lỗi, bản cũ vẫn giữ nguyên.", 8000);
+  else if (s === "ready" && UPD.bg) { UPD.bg = false; toast(`Đã tải sẵn bản ${UPD.st.ready}. App tự cài khi bạn đóng app.`, 6000); }
 }
 
 // ---------- kết nối YouTube (chỉ đọc) ----------
@@ -1712,6 +1731,13 @@ document.addEventListener("click", async (ev) => {
 document.addEventListener("toggle", (ev) => { if (ev.target.classList && ev.target.classList.contains("sp-done")) UI.spDoneOpen = ev.target.open; }, true);
 
 document.addEventListener("change", (ev) => { if (ev.target.id === "s-theme") { localStorage.setItem("ppt-theme", ev.target.value); applyTheme(); } });
+// ô tự cập nhật lưu ngay, không cần bấm Lưu
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id !== "s-autoupd") return;
+  await saveSettings({ autoUpdate: ev.target.checked });
+  toast(ev.target.checked ? "Đã bật tự cập nhật." : "Đã tắt tự cập nhật: có bản mới app chỉ báo, bạn tự bấm cài.", 4000);
+  if (ev.target.checked) updAuto();
+});
 // ô tìm kiếm
 $("#q").addEventListener("input", (ev) => { clearTimeout(qTimer); qTimer = setTimeout(() => setQuery(ev.target.value), 150); });
 // phím tắt
@@ -1873,7 +1899,7 @@ document.addEventListener("input", (ev) => {
     if ((ST.youtube || {}).syncing) ytWait(120, (y) => !y.syncing);
     setTimeout(() => webSync(), 1500);
     // 0.2.23: kiểm tra bản mới trên GitHub (mỗi ngày tối đa một lần, app tự nhớ lần kiểm tra trước)
-    setTimeout(async () => { await updCheck(false, true); if ((UPD.st || {}).state && UPD.st.state !== "idle" && UPD.st.state !== "error") updPoll(); }, 4000);
+    setTimeout(async () => { await updCheck(false, true); if ((UPD.st || {}).state && UPD.st.state !== "idle" && UPD.st.state !== "error") updPoll(); else updAuto(); }, 4000);
     // Gần thời gian thực: khi app đang chạy, kéo thay đổi từ web và đẩy lịch nếu lịch đổi, nhịp theo webGap()
     setInterval(() => { if (Date.now() - WEB.lastPull > webGap() - 1000) webSync(); }, 5000);
   } catch (e) {

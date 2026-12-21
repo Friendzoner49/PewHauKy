@@ -46,4 +46,5 @@ fn main() {
 pub fn shutdown() {
     ytdl::cancel();
     store::flush();
+    update::install_on_exit(); // bản mới đã tải sẵn thì cài lúc đóng app, lần mở sau là bản mới
 }
