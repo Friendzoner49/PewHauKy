@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.24 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.25 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -424,3 +424,9 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      (không tải) video kiểm tra VPN và tối đa 60 video chưa rõ. Video đọc được là "Không cần VPN", video bị chặn vùng là
      "Cần VPN". Nếu VPN vẫn đang bật, app báo và không ghi gì.
    - Trang web không cần tải lên lại. Lịch trên web tự cập nhật sau khi bạn đổi.
+
+26. BẢN 0.2.25: CHỈ VIDEO CHẮC CHẮN CẦN VPN
+   - Thẻ Cần tải trên web giờ chỉ có video chắc chắn cần VPN (ô VPN ghi "Cần VPN"), tối đa 80 mục, xét trong 300 mục
+     sắp tới. Video chưa rõ ("VPN?") hoặc "Không cần VPN" không lên web nữa.
+   - Đầu mục Cần làm trong app ghi số mục đang lên web và số video sắp tới chưa rõ. Muốn đưa thêm video lên web thì tắt
+     VPN rồi bấm kiểm tra (xem mục 25), hoặc bấm ô VPN của video đó cho tới khi ghi "Cần VPN".
