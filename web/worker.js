@@ -4,7 +4,7 @@
 // Xong, Bỏ qua, Đã hẹn giờ. Người có link người tải chỉ ghi được Đã tải, Bỏ qua, Đã làm ở thẻ Cần tải.
 // Trang này không lưu mật khẩu Google hay YouTube, chỉ lưu lịch do app gửi lên.
 // v7 (app 0.2.23): link Google Drive để người tải tải video lên; chỉ người có link người tải hoặc chủ kênh đọc được.
-const WORKER_VERSION = 7;
+const WORKER_VERSION = 8;
 const MAX_BODY = 1_500_000;
 
 const json = (v, status = 200) =>
@@ -152,7 +152,7 @@ button.pr{background:#2f6fe0;border-color:#2f6fe0}button.on{background:#3a4150;b
 .lk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0}.pend{opacity:.55;text-decoration:line-through}.dim{opacity:.6}.strike .m>div:first-child{text-decoration:line-through}.s-bo{background:#4a3a20;color:#ffd9a0}
 .note{background:#2a2418;border:1px solid #5a4a22;border-radius:8px;padding:8px 10px;margin:8px 0}.late{color:var(--wa);font-weight:600}
 .hidden{display:none}
-.pg{display:flex;gap:4px;flex-wrap:wrap;margin:3px 0}.pgi{font-size:11px;border:1px dashed var(--bd);color:var(--mu);border-radius:9px;padding:0 6px;white-space:nowrap}.pgi.on{border:1px solid var(--ok);color:var(--ok)}.ce .pgi{font-size:10.5px;padding:0 5px}
+
 @media(max-width:760px){.cal{grid-template-columns:1fr}.wd{display:none}.day{min-height:0}.day.past{display:none}.row{flex-wrap:wrap}}
 </style></head><body>
 <header><b>Lịch đăng PewPew</b><span id="upd" class="mu sm"></span><span id="chk" class="mu sm"></span><span style="flex:1"></span><span id="who" class="sm"></span></header>
@@ -190,7 +190,6 @@ const DLN={tai:"Đã tải",bo:"Bỏ qua",xong:"Đã làm"};
 // Chưa làm: để nguyên. Đã tải: còn Đã làm, Bỏ qua. Đã làm hoặc Bỏ qua: chỉ còn Hoàn tác.
 function dlBtns(key){if(!helper())return"";const s=(DL[key]||{}).s||"",k=esc(key),b=(v,n,c)=>'<button class="sm'+(c?" pr":"")+'" data-dl="'+v+'" data-k="'+k+'">'+n+'</button>';
  return s==="xong"||s==="bo"?b("","Hoàn tác"):(s?"":b("tai","Đã tải",1))+b("xong","Đã làm",s==="tai")+b("bo","Bỏ qua")+(s?b("","Hoàn tác"):"");}
-function pg(k){if(!k||!S)return"";const p=(S.prog||{})[k]||{};return'<div class="pg" title="Việc của video: Thumbnail, Tiêu đề, Timeline (chủ kênh đánh dấu trong app)">'+[["th","Thumbnail"],["ti","Tiêu đề"],["tl","Timeline"]].map(([f,n])=>'<span class="pgi'+(p[f]?" on":"")+'">'+(p[f]?"✓ ":"Chưa ")+n+'</span>').join("")+'</div>';}
 function tabs(){if(!TAB)TAB="cal";$("#p-cal").classList.toggle("hidden",TAB!=="cal");$("#p-dl").classList.toggle("hidden",TAB!=="dl");$("#tab-cal").classList.toggle("on",TAB==="cal");$("#tab-dl").classList.toggle("on",TAB==="dl");}
 function draw(){
  tabs();
@@ -204,13 +203,13 @@ function draw(){
  for(const x of S.days){const k=x.entries[0]?x.entries[0].t:"";x.today=x.d===td;x.past=x.d<td;
   h+='<div class="day '+x.kind+(x.past?" past":"")+(x.today?" today":"")+(x.slot?" slot":"")+(k?" k-"+k:"")+'"><div class="dh">'+wd(x.d)+" "+dm(x.d)+(x.today?" · hôm nay":"")+'</div>';
   if(!x.entries.length)h+='<div class="mu">'+esc(x.empty||"")+'</div>';
-  for(const e of x.entries){h+='<div class="ce"><span class="chip t-'+e.t+'">'+esc(e.name)+'</span> '+esc(e.title)+(e.date?' <span class="mu">('+fd(e.date)+')</span>':"")+(e.st?' <span class="st">'+esc(e.st)+'</span>':"")+pg(e.k)+'</div>';
+  for(const e of x.entries){h+='<div class="ce"><span class="chip t-'+e.t+'">'+esc(e.name)+'</span> '+esc(e.title)+(e.date?' <span class="mu">('+fd(e.date)+')</span>':"")+(e.st?' <span class="st">'+esc(e.st)+'</span>':"")+'</div>';
    if(e.ids&&e.ids.length)h+='<div class="lk"><a href="'+yt(e.ids[0])+'" target="_blank" rel="noopener noreferrer">Mở</a><button class="sm" data-copy="'+esc(e.ids.join(" "))+'">Chép link</button></div>';}
   if(x.planKey&&!S.yt&&!x.past)h+='<div class="lk">'+opBtns(x.planKey,x.entries[0]&&x.entries[0].title,x.d,"Đã hẹn giờ "+dm(x.d))+'</div>';
   h+='</div>';}
  $("#cal").innerHTML=h;
  const L=S.need||[];$("#cnt").textContent="Non-Talkshow "+(S.counts&&S.counts.non||0)+" · Talkshow "+(S.counts&&S.counts.talk||0)+" · xen kẽ, Non-Talkshow trước";
- $("#need").innerHTML=L.slice(0,LIM).map((it)=>{const o=opOf(it.key);return'<div class="row k-'+it.t+(o&&o.s?" pend":"")+'"><div class="d"><span class="chip t-'+it.t+'">'+(it.t==="non"?"Non-Talkshow":"Talkshow")+'</span><div>'+(it.date?fd(it.date)+(it.approx?"?":"")+" "+wd(it.date):'<span class="mu">chưa rõ ngày</span>')+'</div></div><div class="m"><div>'+esc(it.title)+'</div>'+pg(it.key)+links(it.links)+'</div><div class="x">'+opBtns(it.key,it.title,"","",it.t)+'</div></div>';}).join("")||'<div class="mu">Không còn mục nào.</div>';
+ $("#need").innerHTML=L.slice(0,LIM).map((it)=>{const o=opOf(it.key);return'<div class="row k-'+it.t+(o&&o.s?" pend":"")+'"><div class="d"><span class="chip t-'+it.t+'">'+(it.t==="non"?"Non-Talkshow":"Talkshow")+'</span><div>'+(it.date?fd(it.date)+(it.approx?"?":"")+" "+wd(it.date):'<span class="mu">chưa rõ ngày</span>')+'</div></div><div class="m"><div>'+esc(it.title)+'</div>'+links(it.links)+'</div><div class="x">'+opBtns(it.key,it.title,"","",it.t)+'</div></div>';}).join("")||'<div class="mu">Không còn mục nào.</div>';
  $("#more").innerHTML=L.length>LIM?'<button id="mo">Xem thêm</button>':"";
  drawDl();}
 function drawDl(){
@@ -225,7 +224,7 @@ function drawDl(){
  const shown=all.filter((it)=>{const s=st(it);return F==="all"||(F==="todo"?!s:F==="bo"?s==="bo":s!=="xong"&&s!=="bo");});
  $("#dl").innerHTML=shown.slice(0,DLIM).map((it)=>{const s=st(it),n=dayDiff(it.postOn,td);
   return'<div class="row k-'+it.t+(s==="xong"?" dim strike":s==="bo"?" dim":"")+'"><div class="d"><div><b>Đăng '+wd(it.postOn)+" "+dm(it.postOn)+'</b></div><div class="sm '+(n<=2&&!s?"late":"mu")+'">'+(n<=0?"hôm nay":"còn "+n+" ngày")+'</div><span class="chip t-'+it.t+'">'+esc(it.name)+'</span></div>'+
-  '<div class="m"><div>'+esc(it.title)+'</div><div class="sm mu">'+(it.date?"Live "+fd(it.date):"")+(it.gb?" · khoảng "+it.gb+" GB":"")+'</div>'+pg(it.key)+links(it.links,true)+'</div>'+
+  '<div class="m"><div>'+esc(it.title)+'</div><div class="sm mu">'+(it.date?"Live "+fd(it.date):"")+(it.gb?" · khoảng "+it.gb+" GB":"")+'</div>'+links(it.links,true)+'</div>'+
   '<div class="x">'+(s?'<span class="chip s-'+s+'">'+DLN[s]+'</span>':"")+dlBtns(it.key)+'</div></div>';}).join("")||'<div class="mu">Không có video nào ở mục này.</div>';
  $("#dlmore").innerHTML=shown.length>DLIM?'<button id="dmo">Xem thêm</button>':"";
  window._dlShown=shown;}

@@ -11,7 +11,7 @@ use std::io::Write;
 use std::process::Stdio;
 
 pub const WORKER_JS: &str = include_str!("../web/worker.js");
-pub const WORKER_VERSION: u64 = 7;
+pub const WORKER_VERSION: u64 = 8;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()

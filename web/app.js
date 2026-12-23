@@ -768,25 +768,6 @@ function sboxFit(el, id) {
 }
 // trạng thái người tải đánh dấu trên web (Đã tải, Bỏ qua, Đã làm xong): chỉ để bạn theo dõi
 const DL_NAME = { tai: "Đã tải", bo: "Bỏ qua", xong: "Đã làm" };
-// 0.2.20: ba ô theo dõi cho từng video (Thumbnail, Tiêu đề, Timeline), lưu trong data.json mục prog
-const PROG_F = [["th", "Thumbnail"], ["ti", "Tiêu đề"], ["tl", "Timeline"]];
-const progOf = (key) => (key && ST && ST.prog && ST.prog[key]) || {};
-function progChips(key) {
-  if (!key) return "";
-  const p = progOf(key), k = esc(key);
-  return `<div class="pg">${PROG_F.map(([f, n]) => `<button class="pgb${p[f] ? " on" : ""}" data-act="prog" data-k="${k}" data-f="${f}" title="${p[f] ? "Đã xong, bấm để bỏ" : "Bấm khi đã làm xong"}">${p[f] ? "✓ " : ""}${n}</button>`).join("")}</div>`;
-}
-async function saveProg(key, f) {
-  ST.prog = ST.prog || {};
-  const p = Object.assign({}, ST.prog[key] || {});
-  if (p[f]) delete p[f]; else p[f] = 1;
-  const val = Object.keys(p).length ? p : null;
-  if (val) ST.prog[key] = val; else delete ST.prog[key];
-  await api("/api/save", { prog: { [key]: val } });
-  for (const b of document.querySelectorAll(`.pgb[data-f="${f}"]`)) if (b.dataset.k === key) { b.classList.toggle("on", !!p[f]); b.textContent = (p[f] ? "✓ " : "") + PROG_F.find((x) => x[0] === f)[1]; b.title = p[f] ? "Đã xong, bấm để bỏ" : "Bấm khi đã làm xong"; }
-  if (!WEB.busy) webPushSoon();
-  saveView();
-}
 // khoá theo dõi của một mục trên Lịch đăng (video đã có trên kênh, đã hẹn, gợi ý)
 function entKey(e) {
   if (e.key) return e.key;
@@ -991,7 +972,7 @@ function spRow(it) {
   return `<div class="q sp t-${it.type}${cls}" data-key="${esc(it.key)}" data-kind="non">
     <div class="qd"><span class="tchip t-non">${NON}</span>${it.date ? `<span class="dt">${it.approx ? "tháng " + fmtDate(it.date).replace(/^1\//, "") : fmtDate(it.date)}</span><span class="wd">${it.approx ? "" : weekday(it.date)}</span>` : `<span class="small muted">chưa rõ ngày</span>`}</div>
     <div class="qs">${it.onlyClip ? `<div class="st"><a class="t" data-act="open" data-id="${it.clips[0].id}">${esc(it.title)}</a></div>` : groupLinks(it.g)}</div>
-    <div class="qx">${spStatus(it)}${progChips(it.key)}</div></div>`;
+    <div class="qx">${spStatus(it)}</div></div>`;
 }
 function renderSpecial() {
   const el = $("#special");
@@ -1078,7 +1059,7 @@ function rowHtml(g, chip) {
   return `<div class="q${cls}${M.next === g ? " is-next" : ""}" data-key="${g.date}" data-kind="talk"${chip ? "" : ` id="d-${g.date}"`}>
     <div class="qd">${chip ? `<span class="tchip t-talk">Talkshow</span>` : ""}<span class="dt">${fmtDate(g.date)}${g.approx ? "?" : ""}</span><span class="wd">${weekday(g.date)}</span>${g.isAnchor ? `<span class="chip">mốc</span>` : ""}${g.approx ? `<span class="small muted">ước tính</span>` : ""}${g.after && g.recent && st === "todo" ? `<span class="small muted">mới live</span>` : ""}</div>
     <div class="qs">${groupLinks(g)}</div>
-    <div class="qx">${files}${status}${st === "todo" && !g.isAnchor && !g.after ? `<a class="setanchor small" data-act="setAnchorDate" data-d="${g.date}" title="Bắt đầu hàng đợi từ ngày này">Đặt làm mốc</a>` : ""}${progChips(g.date)}</div>
+    <div class="qx">${files}${status}${st === "todo" && !g.isAnchor && !g.after ? `<a class="setanchor small" data-act="setAnchorDate" data-d="${g.date}" title="Bắt đầu hàng đợi từ ngày này">Đặt làm mốc</a>` : ""}</div>
   </div>`;
 }
 
@@ -1239,8 +1220,9 @@ function webSnapshot() {
   // chỉ gửi video chắc chắn cần VPN (tối đa 80 mục, xét trong 300 mục sắp tới); còn lại bạn tự tải hoặc kiểm tra sau
   for (const r of planRows(300)) { if (dl.length >= 80) break; if (dlNeedsHelper(r.g)) dl.push(dlRow(r.g, r.t, r.name, r.key, r.postOn)); }
   WEB.keys = keys;
-  // ba ô theo dõi của các video có trên trang
-  const prog = {}, all = ST.prog || {};
+  // 0.2.29: bỏ ba ô Thumbnail, Tiêu đề, Timeline. Trang web cũ (trước bản 8) vẫn vẽ ba ô,
+  // nên vẫn gửi dấu đã lưu cho trang cũ để trang không hiện "Chưa" ở mọi video cho tới khi bạn tải mã mới lên.
+  const prog = {}, all = ((ST.web || {}).remoteVersion || 0) < 8 ? ST.prog || {} : {};
   const addP = (k) => { if (k && all[k]) prog[k] = all[k]; };
   for (const x of need) addP(x.key);
   for (const x of dl) addP(x.key);
@@ -1788,7 +1770,6 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "spMore") { UI.spLimit += 20; renderSpecial(); }
 
-  else if (a === "prog") { try { await saveProg(el.dataset.k, el.dataset.f); } catch (e) { toast(e.message, 4000); } }
   else if (a === "orderReset") { if (confirm("Bỏ thứ tự bạn đã kéo thả, quay về thứ tự gốc?")) { await saveSettings({ order: null }); render(); if (!WEB.busy) webPushSoon(); toast("Đã về thứ tự gốc."); } }
   else if (a === "needMore") { UI.needLimit += 20; renderNeed(); }
   else if (a === "webFolder") { try { const r = await api("/api/web/folder", {}); toast(ST.dialogs ? "Đã mở thư mục cloudflare-pages. Kéo thả cả thư mục này lên Cloudflare Pages." : "Thư mục: " + r.path, 6000); } catch (e) { toast(e.message, 6000); } }

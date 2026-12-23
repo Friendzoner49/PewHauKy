@@ -332,7 +332,7 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      bấm "Về thứ tự gốc" ở đầu mục Cần làm. Thứ tự được lưu cùng dữ liệu của app.
    - Bản này không đổi trang web: đã tải thư mục của bản 0.2.16 lên rồi thì chỉ cần cài app.
 
-21. Ô THEO DÕI THUMBNAIL, TIÊU ĐỀ, TIMELINE (mới ở bản 0.2.20)
+21. Ô THEO DÕI THUMBNAIL, TIÊU ĐỀ, TIMELINE (mới ở bản 0.2.20, đã bỏ từ bản 0.2.29, xem mục 30)
    - Mỗi dòng video (Cần làm, Sau mốc đến nay, Hàng đợi, Non-Talkshow đã xong) và mỗi video trên
      Lịch đăng có ba ô nhỏ: Thumbnail, Tiêu đề, Timeline. Làm xong việc nào thì bấm ô đó, ô chuyển
      xanh có dấu ✓. Bấm lần nữa để bỏ. Cùng một video ở nhiều mục thì đổi cùng lúc.
@@ -458,11 +458,14 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      "Clip này của buổi này" để gắn tay; buổi đang giữ clip đó sẽ được ghép lại hoặc về Cần làm. Buổi bạn gắn tay có
      link "Bỏ gắn tay" để app tự ghép lại. Các ngày bạn đã bấm Xong hay Bỏ qua vẫn giữ nguyên.
 
-30. BẢN 0.2.29: BỎ TAB "TIMELINE & TIÊU ĐỀ"
+30. BẢN 0.2.29: BỎ TAB "TIMELINE & TIÊU ĐỀ" VÀ BA Ô THEO DÕI
    - Việc làm timeline và tiêu đề chuyển sang app PewHauKy. Tracker không còn tab này, không còn nút
      chọn file .srt và nút "Mở Claude Code".
+   - Bỏ luôn ba ô Thumbnail, Tiêu đề, Timeline ở từng video, trong app và trên trang web.
    - App không xoá gì trên máy: thư mục cài skill (ví dụ K:\TimelinePewPew, với vao\, lam\, cau-hinh.json),
-     thư mục secondbrain\production\timeline-tieu-de và đường dẫn đã lưu trong cài đặt vẫn nguyên.
-   - Ba ô Thumbnail, Tiêu đề, Timeline ở từng video vẫn còn. Trước đây app tự đánh dấu Tiêu đề và Timeline
-     khi video có bản chốt trong secondbrain; giờ bạn tự bấm hai ô đó.
+     thư mục secondbrain\production\timeline-tieu-de, đường dẫn đã lưu trong cài đặt và các dấu đã bấm
+     trong data.json vẫn nguyên, chỉ không dùng nữa.
+   - Bản này ĐỔI trang web (mã bản 8): bấm Mở thư mục tải lên trong Cài đặt, rồi trên Cloudflare Pages
+     bấm Create a new deployment và kéo thả thư mục cloudflare-pages lên, như mục 15. Chưa tải lên lại
+     thì trang cũ vẫn chạy và vẫn hiện ba ô như trước, Cài đặt sẽ nhắc.
    - Bản này gồm cả phần ghép clip của 0.2.28.

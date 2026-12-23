@@ -30,7 +30,7 @@ App chỉ đọc. Không tải video, không xoá tệp, không sửa gì trên 
 
 - **Hàng đợi theo ngày:** bắt đầu từ một video mốc rồi lùi dần về trước. Ngày nào đã có clip trên kênh của bạn thì tự gạch.
 - **Khớp clip thông minh:** ngày tính theo giờ Việt Nam. Buổi live chỉ có ngày ước tính vẫn khớp với clip ghi lệch 1 đến 2 ngày, ưu tiên clip trùng thời lượng.
-- **Cần làm:** xen kẽ Non-Talkshow (PewPew Show trước, rồi IRL) và Talkshow, kéo thả để đổi thứ tự, có ô theo dõi Thumbnail, Tiêu đề, Timeline.
+- **Cần làm:** xen kẽ Non-Talkshow (PewPew Show trước, rồi IRL) và Talkshow, kéo thả để đổi thứ tự.
 - **Nhãn live-no-talkshow:** buổi bạn bỏ qua vì không có đoạn nói chuyện được tách riêng khỏi buổi đã làm xong.
 - **Lịch đăng:** thứ 3 và thứ 5 cho Non-Talkshow, ngày khác cho talkshow cũ. Đọc lịch hẹn giờ từ YouTube nếu bạn nối kênh (chỉ đọc).
 - **Dung lượng:** cộng dung lượng thư mục video nguồn và thành phẩm, chỉ ra video nguồn của ngày đã xong để bạn tự dọn.
