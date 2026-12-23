@@ -1,0 +1,95 @@
+<p align="center"><img src="assets/logo.png" width="128" alt="PewHauKy logo"></p>
+<h1 align="center">PewHauKy</h1>
+<p align="center"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ru.md">Русский</a></p>
+
+PewHauKy is a small Windows app for cutting and joining very long recordings, such as 7 to 12 hour talk shows and streams. It can also place a transparent live chat video on top of the picture. The interface is in English, Vietnamese and Russian.
+
+![Main window](docs/main-en.png)
+
+## What it does
+
+- **Cuts long videos:** mark the start, mark the end, press one key. Preview with a film strip and sound wave, down to a single frame.
+- **Joins videos:** put several recordings one after another and export them as one file.
+- **Overlays live chat:** drag and resize a transparent MOV (ProRes 4444), for example one exported from ChatOverlay. The chat is cut together with the video, and its place is remembered for each resolution.
+- **Checks the chat length:** if the chat and the video differ by more than 1 second, the app tells you and does not add it.
+- **Exports fast:** parts without chat are copied without re-encoding when the source allows it. The rest is encoded on the graphics card (NVIDIA NVENC, AMD AMF), or on the CPU if there is none.
+- **Exports in the background:** queue several videos and keep cutting the next one.
+- **Fits YouTube:** the bitrate starts from YouTube's recommended levels, and the file size is estimated before you export.
+- **Shows progress on the taskbar:** the app's taskbar icon fills up while a video is exporting, even when the window is minimised.
+- **Updates itself:** when a new version is on GitHub, the app shows a button. It downloads and replaces the app only after you agree.
+- **Your own shortcuts:** every key can be changed. Point at a button to see what it does and its key.
+
+## Install
+
+1. Download the Windows zip from [Releases](../../releases) and unpack it.
+2. Run `PewHauKy.exe`. Nothing needs to be installed.
+
+The app is not code-signed, so Windows may show "Windows protected your PC" the first time. It needs 64-bit Windows 10 or 11.
+
+The app picks its language from Windows. You can change it at any time in the **Language** menu. Dark or light colors and the size of text and buttons are in **File > Settings**.
+
+To update later, press **Help > Check for updates**. The app also reads the list of releases on GitHub at most once every 20 hours when it opens, and sends nothing about you or your videos. You can turn this off in **File > Settings**.
+
+## Quick start
+
+1. Drop a video into the window. If a chat file with the same name lies next to it, the app offers to add it.
+2. Press `I` at the start of a part, `O` at the end, then `X` to cut it out. Press `T` to keep only that part.
+3. Press **Export video**, check the settings, then **Start export**.
+
+![Light colors](docs/main-light-en.png)
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| `Space` | Play or pause | `Ctrl+O` | Open video |
+| `←` `→` | 1 frame | `Ctrl+J` | Join another video |
+| `Ctrl+←` `Ctrl+→` | 5 seconds | `Ctrl+L` | Add chat |
+| `PageUp` `PageDown` | 1 minute | `Ctrl+S` | Save project |
+| `=` `-` `0` | Zoom in, zoom out, show all | `Ctrl+E` | Export video |
+| `Ctrl+Z` `Ctrl+Y` | Undo, redo | `Ctrl+U` | Export queue |
+
+The full list is in **Help > Keyboard shortcuts**.
+
+![Export queue](docs/queue-en.png)
+
+## Good to know
+
+- Parts with chat are always encoded again. Parts without chat are copied only when format, size and frame rate match the export.
+- When the source is a low-bitrate AV1 or VP9 file, YouTube's recommended level can make the export several times larger than the source. Choose H.265, **−30%** or your own bitrate for a smaller file.
+- Videos shot on a phone with a rotation flag are not supported yet. The app says so when you open one.
+- The **Timeline & title** tab is optional. It needs [Claude Code](https://claude.com/claude-code) and a separate skill that is not part of this repository. Everything else works without it.
+
+## Report a problem
+
+Choose **Help > Get the log file for a bug report** and attach that file to an issue. The log holds your graphics card, driver, export settings and errors. It also holds the names and folders of your video files, so look through it before you post it.
+
+## Build from source
+
+The Windows build is made on Linux. You need Rust with the `x86_64-pc-windows-gnu` target, `mingw-w64`, `nasm`, `meson`, `ninja` and `pkg-config`.
+
+1. Make a folder, copy `build-deps.sh` into it, and download these sources into subfolders with the same names: `FFmpeg` (n7.1.1), `x264` (stable branch, commit `31e19f92f00c`), `dav1d` (1.5.1), `zlib` (1.3.1), `nv-codec-headers` (n12.1.14.0), `AMF` (v1.4.35).
+2. Run `./build-deps.sh win`.
+3. Run `PEW_FFMPEG_WIN=<folder>/out-win cargo build --release --target x86_64-pc-windows-gnu`.
+
+For a test build on Linux, use `./build-deps.sh linux`, then `PEW_FFMPEG_LINUX=<folder>/out-linux cargo build --release`. Unit tests run with `cargo test`. The scripts in `tests-py/` make videos with a barcode in every frame and check the exported file.
+
+| Files in `src/` | Purpose |
+| --- | --- |
+| `ff`, `encoder` | FFmpeg wrapper, hardware check, bitrate |
+| `export`, `queue`, `nhatky` | Export, background queue, log |
+| `chat`, `chatview`, `compose` | Reading and blending the live chat |
+| `player`, `audio`, `thumbs`, `wave`, `gl` | Preview |
+| `app`, `view`, `dialogs`, `keys`, `tt` | Interface, shortcuts, Timeline tab |
+| `theme`, `taskbar`, `update` | Colors, taskbar progress, updates |
+| `lang`, `lang_table` | Languages |
+
+To fix a translation, edit `src/lang_table.rs`. Vietnamese is the original text, and `cargo test` checks that nothing is missing.
+
+### Make a release
+
+The app looks for releases of this repository with a tag like `v0.4.0` and a file named like `PewHauKy-0.4.0-windows.zip`. The zip holds `PewHauKy.exe`, the guides and the licence files. To publish from a fork, change `REPO` in `src/update.rs`.
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). PewHauKy.exe contains FFmpeg and x264, which are GPL, so anyone who shares the exe has to share this source as well. Other libraries are listed in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+
+The look of the app follows ideas from the design notes in [awesome-design-md](https://github.com/VoltAgent/awesome-design-md).

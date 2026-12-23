@@ -1,0 +1,66 @@
+PewHauKy 0.4 - cut and join talk shows with live chat
+
+START
+Unpack the zip and open PewHauKy.exe. Nothing needs to be installed.
+The first time, Windows may show "Windows protected your PC", because the app is not code-signed.
+
+LANGUAGE AND BUTTONS
+Choose English, Vietnamese or Russian in the Language menu.
+Point at any button to see what it does and its shortcut.
+Dark or light colors and the size of text and buttons (100% to 145%) are in File > Settings.
+
+CUT
+1. Drop a video into the app, or press Open video.
+2. If there is a chat file with the same name, the app asks about it. By default no chat is added.
+3. Press I at the start of a part, O at the end, then X to cut it out. Press T to keep only that part.
+4. Press = or - to zoom the timeline, and 0 to see the whole video.
+Every key can be changed in Help > Keyboard shortcuts.
+
+LIVE CHAT
+Drag the chat to move it, drag a corner to resize it. The place is remembered for each resolution.
+If the chat and the video differ by more than 1 second, the app shows an error and does not add the chat.
+When you cut the video, the chat is cut in the same places.
+
+JOIN SEVERAL VIDEOS
+Press Join video (Ctrl+J), then set the order in the Join tab.
+The exported size and frame rate follow the longest video in the list.
+Open video starts a new project, it does not join.
+
+EXPORT AND QUEUE
+1. Press Export video, then Start export. It runs in the background.
+2. Press Open another video and keep cutting. The next export waits in the queue.
+3. Press Export queue or the percent box on the right (Ctrl+U) to see progress, change the order, stop or export again.
+Each queued video keeps the cuts, chat and settings it had when you pressed Start export.
+To change a waiting video, press Take out to edit, then export it again.
+If one video fails, the next ones still run.
+If you close the app, waiting videos stay in the queue. The one being exported starts over. Press Resume next time.
+
+The app's icon on the taskbar fills up with the progress, even when the window is minimised. It turns red if a video fails.
+
+The line "Encoding with" shows what is used. With an NVIDIA card it should say NVENC.
+If it says CPU, update the NVIDIA driver, then press Check again in File > Settings.
+
+BITRATE
+The base is YouTube's recommended level for SDR video (Mbps, standard / high frame rate):
+  720p 5 / 7.5     1080p 8 / 12     1440p 16 / 24     4K 45 / 68
+If the source has a higher bitrate, the level is raised, up to twice the values above.
+H.265 uses 70% of that. Audio is AAC 384 kbps.
+AV1 and VP9 sources are often small, so an export at the YouTube level can be several times larger.
+For a smaller file choose H.265, -30%, or Custom.
+
+UPDATES
+When there is a new version, a button appears at the top right. Press it to see what is new and to update.
+To check yourself: Help > Check for updates. Your cuts, settings and queue are kept.
+While a video is exporting, the app waits until you close it before it replaces itself.
+
+NOT SUPPORTED YET
+Phone videos with a rotation flag. The app says so when you open one.
+
+IF SOMETHING GOES WRONG
+Press Help > Get the log file for a bug report.
+The log holds your graphics card, driver, settings and errors, and also the names and folders of your video files.
+If the app does not open at all, the file is %LOCALAPPDATA%\PewHauKy\PewHauKy-log.txt.
+
+LICENCE
+GPL-3.0, because the app contains FFmpeg and x264. See LICENSE.txt and THIRD-PARTY-LICENSES.txt.
+Source code: https://github.com/Friendzoner49/PewHauKy

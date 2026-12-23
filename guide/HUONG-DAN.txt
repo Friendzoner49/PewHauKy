@@ -1,0 +1,74 @@
+PewHauKy 0.4 - cắt ghép talkshow kèm live chat
+
+CHẠY APP
+Giải nén rồi mở PewHauKy.exe, không cần cài đặt.
+Lần đầu Windows có thể hiện "Windows protected your PC" vì app chưa có chữ ký số.
+Bấm "More info" rồi "Run anyway".
+
+NGÔN NGỮ VÀ NÚT
+Đổi tiếng Việt, tiếng Anh, tiếng Nga trong menu Ngôn ngữ.
+Để chuột vào nút nào thì hiện chức năng và phím tắt của nút đó.
+Nền tối hoặc sáng, cỡ chữ và nút (100% tới 145%) nằm trong Tệp > Cài đặt.
+
+CẮT
+1. Kéo video vào app, hoặc bấm Mở video.
+2. Nếu có file chat cùng tên, app sẽ hỏi. Mặc định là không thêm chat.
+3. Bấm I ở đầu đoạn, O ở cuối đoạn, rồi X để cắt bỏ. Bấm T nếu chỉ muốn giữ đoạn đó.
+4. Bấm = hoặc - để phóng to, thu nhỏ timeline. Bấm 0 để hiện lại cả video.
+Đổi từng phím trong menu Trợ giúp > Phím tắt.
+
+LIVE CHAT
+Kéo khung chat để đổi vị trí, kéo góc để đổi cỡ. App nhớ vị trí theo từng độ phân giải.
+Chat lệch thời lượng video quá 1 giây thì app báo lỗi và không cho thêm.
+Cắt video thì chat được cắt theo đúng chỗ đó.
+
+GHÉP NHIỀU VIDEO
+Bấm Ghép thêm video (Ctrl+J), rồi sắp thứ tự trong tab Ghép.
+Cỡ hình và fps khi xuất theo video dài nhất trong danh sách.
+Nút Mở video thì mở thành dự án mới, không ghép vào video đang cắt.
+
+XUẤT VÀ HÀNG ĐỢI
+1. Cắt xong, bấm Xuất video rồi Bắt đầu xuất. Video chạy ở nền.
+2. Bấm Mở video khác để cắt tiếp. Cắt xong lại bấm Xuất video, video đó xếp vào hàng đợi.
+3. Bấm Hàng đợi hoặc ô phần trăm ở cột bên phải (Ctrl+U) để xem tiến độ, đổi thứ tự, dừng hoặc xuất lại.
+Mỗi video trong hàng đợi giữ nguyên chỗ cắt, chat và cài đặt lúc bạn bấm xuất. Sửa tiếp không ảnh hưởng tới nó.
+Muốn sửa một video đang chờ: bấm Lấy ra để sửa, sửa xong thì xuất lại.
+App xuất lần lượt từng video. Một video lỗi thì các video sau vẫn chạy tiếp.
+Đóng app giữa chừng: các video chờ vẫn còn, video đang xuất phải làm lại từ đầu. Lần mở sau bấm Chạy tiếp.
+
+Icon của app trên thanh taskbar đầy dần theo tiến độ, kể cả khi cửa sổ đã thu nhỏ. Icon chuyển đỏ khi có video lỗi.
+
+Bảng xuất hiện dung lượng ước tính và chỗ trống của các ổ, đã trừ phần các video trong hàng đợi sẽ dùng.
+Dòng "Mã hóa bằng" cho biết app đang dùng gì. Máy có card NVIDIA thì dòng này phải ghi NVENC.
+Nếu dòng này ghi CPU: cập nhật driver NVIDIA, rồi bấm Dò lại trong menu Tệp > Cài đặt.
+Đoạn không có chat và cùng cỡ hình, fps thì được chép nguyên, nhanh và không giảm chất lượng.
+Đoạn có chat luôn phải mã hóa lại.
+
+BITRATE
+Mức nền là mức YouTube khuyến nghị cho video SDR (Mbps, fps thường / fps cao):
+  1080p 8 / 12     1440p 16 / 24     4K 45 / 68     720p 5 / 7,5
+Video gốc có bitrate cao hơn thì app nâng theo, tối đa gấp đôi mức trên.
+H.265 dùng 70% mức đó. Tiếng AAC 384 kbps.
+Video gốc AV1 hoặc VP9 thường nhẹ, nên file xuất ở mức YouTube có thể nặng gấp mấy lần.
+Muốn nhẹ hơn thì chọn H.265, Nhẹ hơn 30%, hoặc Tự đặt.
+
+CẬP NHẬT
+Có bản mới thì app hiện nút "Có bản ..." ở góc trên bên phải. Bấm vào để xem có gì mới rồi cập nhật.
+Muốn tự kiểm tra: Trợ giúp > Kiểm tra bản mới. Chỗ cắt, cài đặt và hàng đợi được giữ nguyên.
+Đang xuất video thì app chờ tới lúc bạn đóng app mới thay bản mới.
+
+TIMELINE & TIÊU ĐỀ
+Mở tab này, chọn thư mục đã cài skill timeline một lần, sau đó dán link video để làm tiêu đề và timeline bằng Claude Code.
+
+CHƯA HỖ TRỢ
+Video quay dọc bằng điện thoại có cờ xoay hình. App sẽ báo khi mở file.
+
+KHI CÓ LỖI
+Bấm Trợ giúp > Lấy file log để gửi báo lỗi, hoặc nút Lấy file log ở video bị lỗi trong hàng đợi.
+Thư mục mở ra với file PewHauKy-log.txt đã chọn sẵn, bạn gửi file đó kèm lời báo lỗi.
+File log ghi loại card, driver, CPU, cài đặt xuất, chỗ cắt và lỗi. Trong đó có tên và đường dẫn các file video, chat của bạn.
+Nếu app không mở được nữa, file nằm ở %LOCALAPPDATA%\PewHauKy\PewHauKy-log.txt.
+
+BẢN QUYỀN
+App theo giấy phép GPL-3.0 vì có gắn FFmpeg và x264. Xem LICENSE.txt và THIRD-PARTY-LICENSES.txt.
+Mã nguồn: https://github.com/Friendzoner49/PewHauKy

@@ -1,0 +1,5 @@
+/target*/
+/src-deps/
+__pycache__/
+*.log
+*.pewhauky

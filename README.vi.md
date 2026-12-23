@@ -1,0 +1,69 @@
+<p align="center"><img src="assets/logo.png" width="128" alt="Logo PewHauKy"></p>
+<h1 align="center">PewHauKy</h1>
+<p align="center"><a href="README.md">English</a> · <b>Tiếng Việt</b> · <a href="README.ru.md">Русский</a></p>
+
+PewHauKy là app Windows gọn nhẹ để cắt và ghép các video rất dài, như talkshow hay buổi phát trực tiếp 7 đến 12 tiếng. App còn đè được khung live chat nền trong suốt lên hình. Giao diện có tiếng Việt, tiếng Anh và tiếng Nga.
+
+![Màn hình chính](docs/main-vi.png)
+
+## App làm được gì
+
+- **Cắt video dài:** đánh dấu đầu, đánh dấu cuối, bấm một phím. Xem trước bằng dải ảnh và sóng âm, chính xác tới từng khung.
+- **Ghép video:** nối nhiều buổi lại và xuất thành một file.
+- **Đè live chat:** kéo và đổi cỡ file MOV trong suốt (ProRes 4444), ví dụ file xuất từ ChatOverlay. Chat được cắt theo video, và app nhớ vị trí theo từng độ phân giải.
+- **Kiểm tra thời lượng chat:** chat và video lệch nhau quá 1 giây thì app báo lỗi và không thêm.
+- **Xuất nhanh:** đoạn không có chat được chép nguyên khi video gốc cho phép. Phần còn lại mã hóa bằng card đồ họa (NVIDIA NVENC, AMD AMF), hoặc bằng CPU nếu máy không có.
+- **Xuất ở nền:** xếp nhiều video vào hàng đợi và cắt tiếp video khác.
+- **Hợp với YouTube:** bitrate dựa trên mức YouTube khuyến nghị, và app ước tính dung lượng trước khi xuất.
+- **Tiến độ trên thanh taskbar:** icon của app đầy dần khi đang xuất, kể cả lúc cửa sổ đã thu nhỏ.
+- **Tự cập nhật:** có bản mới trên GitHub thì app hiện một nút. App chỉ tải và thay bản mới khi bạn đồng ý.
+- **Phím tắt tự đặt:** đổi được từng phím. Để chuột vào nút nào thì hiện chức năng và phím của nút đó.
+
+## Cài đặt
+
+1. Tải file zip cho Windows ở [Releases](../../releases) rồi giải nén.
+2. Mở `PewHauKy.exe`, không cần cài gì thêm.
+
+App chưa có chữ ký số nên lần đầu Windows có thể hiện "Windows protected your PC". App cần Windows 10 hoặc 11 bản 64-bit.
+
+App tự chọn ngôn ngữ theo Windows. Đổi lúc nào cũng được trong menu **Ngôn ngữ**. Nền tối hoặc sáng, cỡ chữ và nút nằm trong **Tệp > Cài đặt**.
+
+Muốn cập nhật thì bấm **Trợ giúp > Kiểm tra bản mới**. Khi mở, app cũng đọc danh sách bản phát hành trên GitHub, nhiều nhất 20 giờ một lần, và không gửi gì về bạn hay video của bạn. Bạn tắt được việc này trong **Tệp > Cài đặt**.
+
+## Bắt đầu nhanh
+
+1. Kéo video vào cửa sổ. Nếu có file chat cùng tên nằm cạnh, app sẽ gợi ý thêm vào.
+2. Bấm `I` ở đầu đoạn, `O` ở cuối đoạn, rồi `X` để cắt bỏ. Bấm `T` nếu chỉ muốn giữ đoạn đó.
+3. Bấm **Xuất video**, xem lại cài đặt, rồi bấm **Bắt đầu xuất**.
+
+| Phím | Chức năng | Phím | Chức năng |
+| --- | --- | --- | --- |
+| `Space` | Phát hoặc dừng | `Ctrl+O` | Mở video |
+| `←` `→` | 1 khung | `Ctrl+J` | Ghép thêm video |
+| `Ctrl+←` `Ctrl+→` | 5 giây | `Ctrl+L` | Thêm chat |
+| `PageUp` `PageDown` | 1 phút | `Ctrl+S` | Lưu dự án |
+| `=` `-` `0` | Phóng to, thu nhỏ, hiện cả video | `Ctrl+E` | Xuất video |
+| `Ctrl+Z` `Ctrl+Y` | Hoàn tác, làm lại | `Ctrl+U` | Hàng đợi xuất |
+
+Danh sách đầy đủ ở menu **Trợ giúp > Phím tắt**.
+
+## Nên biết
+
+- Đoạn có chat luôn phải mã hóa lại. Đoạn không có chat chỉ được chép nguyên khi định dạng, cỡ hình và fps giống file xuất.
+- Nếu video gốc là AV1 hoặc VP9 bitrate thấp, mức YouTube khuyến nghị có thể làm file xuất nặng gấp mấy lần file gốc. Muốn nhẹ hơn thì chọn H.265, **Nhẹ hơn 30%** hoặc tự đặt bitrate.
+- App chưa hỗ trợ video quay bằng điện thoại có cờ xoay hình, và sẽ báo khi bạn mở file.
+- Tab **Timeline & tiêu đề** là phần tùy chọn. Tab này cần [Claude Code](https://claude.com/claude-code) và một skill riêng không nằm trong kho mã này. Các phần khác chạy bình thường khi không có chúng.
+
+## Báo lỗi
+
+Vào menu **Trợ giúp > Lấy file log để gửi báo lỗi** rồi đính kèm file đó vào issue. File log ghi loại card, driver, cài đặt xuất và lỗi. Trong đó có cả tên và thư mục các file video của bạn, nên hãy xem qua trước khi đăng.
+
+## Dựng từ mã nguồn
+
+Xem phần [Build from source](README.md#build-from-source) trong bản tiếng Anh.
+
+## Giấy phép
+
+GPL-3.0-or-later, xem [LICENSE](LICENSE). PewHauKy.exe có gắn FFmpeg và x264 theo GPL, nên ai chia sẻ file exe thì cũng phải chia sẻ mã nguồn này. Các thư viện khác ở [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+
+Giao diện app dựa theo ý tưởng từ các bản ghi chú thiết kế trong [awesome-design-md](https://github.com/VoltAgent/awesome-design-md).
