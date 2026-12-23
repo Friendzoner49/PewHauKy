@@ -1787,27 +1787,7 @@ document.addEventListener("click", async (ev) => {
     await api("/api/yt/disconnect", {}); ST = await api("/api/state"); render(); renderSettings(); toast("Đã ngắt kết nối YouTube.");
   }
   else if (a === "spMore") { UI.spLimit += 20; renderSpecial(); }
-  else if (a === "tab") setTab(el.dataset.tab);
-  else if (a === "ttPickDir" || a === "ttChangeDir") {
-    if (a === "ttChangeDir") { TT.st = { ok: false }; renderTT(); return; }
-    const p = await pick("tt"); if (p) $("#tt-dir").value = p;
-  }
-  else if (a === "ttSaveDir") { await saveSettings({ ttDir: $("#tt-dir").value.trim() }); await ttLoad(); if (TT.st.ok) toast("Đã nối với skill timeline."); }
-  else if (a === "ttUse") { UI.ttLink = watch(el.dataset.id); renderTT(); }
-  else if (a === "ttSrt") {
-    const id = ttId(UI.ttLink); if (!id) return;
-    const p = await pick("srt"); if (!p) return;
-    try { const r = await api("/api/tt/srt", { id, src: p }); toast(r.replaced ? "Đã thay file .srt (bản cũ đổi tên thành .cu)." : "Đã chép file .srt vào thư mục vao.", 4000); await ttLoad(); } catch (e) { toast(e.message, 5000); }
-  }
-  else if (a === "ttOpen") {
-    const id = el.dataset.id || ttId(UI.ttLink); if (!id) return;
-    try { await api("/api/tt/open", { id }); toast("Đã mở Claude Code ở cửa sổ riêng, đã gõ sẵn yêu cầu cho video này.", 5000); TT.view = id; setTimeout(ttLoad, 4000); } catch (e) { toast(e.message, 6000); }
-  }
-  else if (a === "ttView") ttView(el.dataset.id);
-  else if (a === "ttCopy") {
-    const r = TT.read || {}, m = { "s-title": r.saved && r.saved.title, "s-tl": r.saved && r.saved.timeline, "d-titles": r.draft && r.draft.titles, "d-tl": r.draft && r.draft.timeline, "d-md": r.draft && r.draft.md };
-    const t = (m[el.dataset.k] || "").trim(); if (t) { await copyText(t); toast("Đã chép."); }
-  }
+
   else if (a === "prog") { try { await saveProg(el.dataset.k, el.dataset.f); } catch (e) { toast(e.message, 4000); } }
   else if (a === "orderReset") { if (confirm("Bỏ thứ tự bạn đã kéo thả, quay về thứ tự gốc?")) { await saveSettings({ order: null }); render(); if (!WEB.busy) webPushSoon(); toast("Đã về thứ tự gốc."); } }
   else if (a === "needMore") { UI.needLimit += 20; renderNeed(); }
@@ -1873,7 +1853,7 @@ document.addEventListener("keydown", (ev) => {
   if ((ctrl && (k === "r" || k === "R")) || k === "F5") { ev.preventDefault(); if (!overlay && ST) scanAll(); return; }
   if (ctrl && (k === "f" || k === "F")) { ev.preventDefault(); if (!overlay) { $("#q").focus(); $("#q").select(); } return; }
   if (k === "Escape" && ev.target.id === "q") { ev.target.value = ""; setQuery(""); ev.target.blur(); return; }
-  if (inField || overlay || ctrl || ev.altKey || !M || UI.tab === "tt") return;
+  if (inField || overlay || ctrl || ev.altKey || !M) return;
   if (k === "ArrowDown" || k === "ArrowUp") { ev.preventDefault(); KB.move(k === "ArrowDown" ? 1 : -1, ev.shiftKey); return; }
   if (k === "Escape") { if (SEL.size) return selClear(); KB.idx = -1; KB.apply(); return; }
   if (k === "Enter" && SEL.size && !(ev.target.closest && ev.target.closest("button, a"))) { ev.preventDefault(); selMark("done"); return; }
@@ -1912,97 +1892,6 @@ window.addEventListener("focus", () => {
   if (y && y.connected && !y.syncing && Date.now() - lastFocusYt > 120000 && Date.now() / 1000 - (y.lastSync || 0) > 120) { lastFocusYt = Date.now(); ytScan(true); }
 });
 
-// ---------- Tab Timeline & tiêu đề (0.2.22) ----------
-// Làm việc với skill timeline-tieude-pewpew đã cài trên máy: nhập link, chọn .srt, mở Claude Code ở cửa sổ riêng,
-// app theo dõi tệp trong thư mục cài và secondbrain để hiện tình trạng và kết quả. App không chạy AI.
-const TT = { st: null, view: null, timer: 0 };
-const ttId = (s) => { s = String(s || "").trim(); if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s; const m = s.match(/(?:v=|youtu\.be\/|\/shorts\/|\/live\/|\/embed\/)([A-Za-z0-9_-]{11})/); return m ? m[1] : ""; };
-function setTab(t) {
-  UI.tab = t === "tt" ? "tt" : "main";
-  localStorage.setItem("ppt-tab", UI.tab);
-  $(".main").classList.toggle("hidden", UI.tab === "tt");
-  $("#tt").classList.toggle("hidden", UI.tab !== "tt");
-  $("#q").classList.toggle("hidden", UI.tab === "tt");
-  for (const b of document.querySelectorAll("[data-act=tab]")) b.classList.toggle("on", b.dataset.tab === UI.tab);
-  clearInterval(TT.timer);
-  if (UI.tab === "tt") { renderTT(); ttLoad(); TT.timer = setInterval(() => { if (!document.hidden) ttLoad(); }, 8000); }
-}
-async function ttLoad() {
-  try { TT.st = await api("/api/tt/status"); } catch (e) { TT.st = { ok: false, err: e.message }; }
-  ttAutoTick();
-  if (UI.tab === "tt") { renderTT(); if (TT.view) ttView(TT.view, true); }
-}
-// Video đã lưu bản chốt vào secondbrain: tự đánh dấu Tiêu đề và Timeline cho dòng của video đó (nếu app nhận ra video)
-async function ttAutoTick() {
-  if (!TT.st || !TT.st.ok || !M || !M.clipKey) return;
-  const ch = {};
-  for (const v of TT.st.videos || []) {
-    if (!v.saved) continue;
-    const k = M.clipKey.get(v.id); if (!k) continue;
-    const p = progOf(k); if (p.ti && p.tl) continue;
-    ch[k] = { ...p, ti: 1, tl: 1 };
-  }
-  if (!Object.keys(ch).length) return;
-  ST.prog = Object.assign(ST.prog || {}, ch);
-  try { await api("/api/save", { prog: ch }); } catch {}
-  if (!WEB.busy) webPushSoon();
-  if (UI.tab !== "tt") renderLists();
-}
-function ttState(v) {
-  if (!v) return "";
-  if (v.saved) return `<span class="chip ok">Đã lưu ${dm(v.saved)}</span>`;
-  if (v.draft) return `<span class="chip info">Có bản nháp, chờ bạn chọn tiêu đề</span>`;
-  if (v.work) return `<span class="chip warn">Đang làm</span>`;
-  return v.srt ? `<span class="chip">Có .srt, chưa làm</span>` : "";
-}
-function renderTT() {
-  const el = $("#tt"), S = TT.st;
-  if (!S) { el.innerHTML = `<section class="card"><p class="muted">Đang đọc…</p></section>`; return; }
-  const dir = (ST.settings || {}).ttDir || "";
-  let h = `<section class="card tt"><div class="qhead"><div><b>Timeline, nội dung chính, tiêu đề</b> <span class="muted">Claude Code làm trong cửa sổ riêng, app theo dõi kết quả.</span></div></div>`;
-  if (!S.ok) {
-    h += `<p>Chọn thư mục đã cài skill (thư mục có MO-CLAUDE.bat, ví dụ K:\\TimelinePewPew).</p>
-      <div class="row"><input id="tt-dir" value="${esc(dir)}" placeholder="K:\\TimelinePewPew" style="flex:1"><button data-act="ttPickDir">Chọn…</button><button class="primary" data-act="ttSaveDir">Lưu</button></div>
-      ${S.err && dir ? `<p class="small bad-t">${esc(S.err)}</p>` : ""}<p class="small muted">Chưa cài skill: xem mục 23 trong HUONG-DAN.</p></section>`;
-    el.innerHTML = h; return;
-  }
-  const raw = UI.ttLink || "", id = ttId(raw), v = id && (S.videos || []).find((x) => x.id === id);
-  h += `<div class="row tt-go"><input id="tt-link" value="${esc(raw)}" placeholder="Dán link video hoặc mã 11 ký tự" style="flex:1" autocomplete="off" spellcheck="false">
-      <button data-act="ttSrt" ${id ? "" : "disabled"}>Chọn file .srt</button><button class="primary" data-act="ttOpen" ${id && S.claude ? "" : "disabled"}>Mở Claude Code</button></div>
-    <div class="small muted tt-hint">${!raw ? "Có file .srt thì chọn trước, không có thì Claude lấy phụ đề YouTube." : !id ? `<span class="bad-t">Không nhận ra mã video trong link.</span>` : `Mã ${id} · ${v && v.srt ? `dùng file ${esc(v.srt)}` : "chưa có .srt, Claude sẽ lấy phụ đề YouTube"} ${ttState(v)}`}</div>`;
-  if (!S.claude) h += `<p class="small bad-t">Chưa thấy Claude Code trên máy. Xem mục 23 trong HUONG-DAN.</p>`;
-  if (!S.sbOk) h += `<p class="small bad-t">Không thấy thư mục production trong secondbrain${S.secondbrain ? ` (${esc(S.secondbrain)})` : ""}: Claude sẽ không lưu được bản chốt.</p>`;
-  const vids = (S.videos || []).filter((x) => x.work || x.saved).sort((a, b) => ((b.saved || "") + (b.mtime || 0) > (a.saved || "") + (a.mtime || 0) ? 1 : -1));
-  const clipT = new Map((M && M.clips || []).map((c) => [c.id, c.title]));
-  if (vids.length) h += `<h3>Đã làm và đang làm</h3><div class="tt-list">${vids.slice(0, 40).map((x) => `<div class="tt-row${TT.view === x.id ? " on" : ""}"><div class="tt-t" title="${esc(x.id)}">${esc(shortT(x.title || clipT.get(x.id) || x.id, 80))}</div>${ttState(x)}<button class="small" data-act="ttView" data-id="${x.id}">Xem</button><button class="small" data-act="ttOpen" data-id="${x.id}" ${S.claude ? "" : "disabled"}>Mở Claude Code</button></div>`).join("")}</div>`;
-  const known = new Set((S.videos || []).filter((x) => x.work || x.saved).map((x) => x.id));
-  const recent = (M && M.clips || []).filter((c) => !known.has(c.id)).map((c) => ({ c, d: c.pub || (c.ts ? vnDate(c.ts) : "") || c.date || "" })).sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 8);
-  if (recent.length) h += `<h3>Video gần đây trên kênh, chưa làm</h3><div class="tt-list">${recent.map(({ c, d }) => `<div class="tt-row"><div class="tt-t">${esc(shortT(c.title, 80))}</div><span class="small muted">${d ? dm(d) : ""}</span><button class="small" data-act="ttUse" data-id="${c.id}">Chọn</button></div>`).join("")}</div>`;
-  h += `<div id="tt-view"></div><p class="small muted">Skill: ${esc(S.dir)} · <a data-act="ttChangeDir">Đổi thư mục</a></p></section>`;
-  const keep = document.activeElement && document.activeElement.id === "tt-link" ? [document.activeElement.selectionStart] : null;
-  const vw = $("#tt-view") ? $("#tt-view").innerHTML : "";
-  el.innerHTML = h;
-  if (vw) $("#tt-view").innerHTML = vw;
-  if (keep) { const i = $("#tt-link"); i.focus(); try { i.setSelectionRange(keep[0], keep[0]); } catch {} }
-}
-async function ttView(id, quiet) {
-  TT.view = id;
-  let r;
-  try { r = await api("/api/tt/read", { id }); } catch (e) { if (!quiet) toast(e.message, 4000); return; }
-  TT.read = r;
-  const box = (label, text, k) => text ? `<div class="tt-box"><div class="tt-bh"><b>${label}</b><button class="small" data-act="ttCopy" data-k="${k}">Chép</button></div><pre>${esc(text.trim())}</pre></div>` : "";
-  let h = `<h3>${esc(shortT(r.title || id, 90))}</h3>`;
-  if (r.saved) h += `<p class="small muted">Bản chốt đã lưu vào secondbrain ngày ${fmtDate(r.saved.date)}. <a data-act="reveal" data-p="${esc(r.saved.path + "\\tieu-de.txt")}">Mở thư mục</a></p>` + box("Tiêu đề", r.saved.title, "s-title") + box("Timeline (dán vào mô tả YouTube)", r.saved.timeline, "s-tl");
-  else if (r.draft.md || r.draft.timeline) h += `<p class="small muted">Bản nháp: trả lời trong cửa sổ Claude Code số tiêu đề bạn chọn, hoặc điều muốn sửa.</p>` + box("3 tiêu đề", r.draft.titles, "d-titles") + box("Timeline", r.draft.timeline, "d-tl") + box("Bản nháp đầy đủ", r.draft.md, "d-md");
-  else h += `<p class="small muted">Chưa có bản nháp. Claude đang lấy bản chép lời hoặc chưa bắt đầu.</p>`;
-  if ($("#tt-view")) $("#tt-view").innerHTML = h;
-  for (const e of document.querySelectorAll(".tt-row")) e.classList.toggle("on", !!e.querySelector(`[data-act=ttView][data-id="${id}"]`));
-}
-document.addEventListener("input", (ev) => {
-  if (ev.target.id !== "tt-link") return;
-  UI.ttLink = ev.target.value;
-  clearTimeout(TT.inT); TT.inT = setTimeout(renderTT, 250);
-});
 (async function init() {
   // mở app: hiện ngay khung hình lần trước (mờ, chưa bấm được) trong lúc đọc dữ liệu
   try { const v = localStorage.getItem("ppt-view"); if (v) { $(".main").innerHTML = v; document.body.classList.add("booting"); } } catch {}
@@ -2011,8 +1900,6 @@ document.addEventListener("input", (ev) => {
     JOB = await api("/api/job");
     render();
     document.body.classList.remove("booting");
-    if (localStorage.getItem("ppt-tab") === "tt") setTab("tt");
-    setTimeout(() => { if (!TT.st && (ST.settings || {}).ttDir) ttLoad(); }, 2500);
     lastFocusScan = Date.now();
     // việc chạy ngầm sau khi đã hiện lịch: đếm thư mục, kéo thay đổi từ web
     setTimeout(() => scan(true), 300);

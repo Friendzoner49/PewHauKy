@@ -35,7 +35,6 @@ App chỉ đọc. Không tải video, không xoá tệp, không sửa gì trên 
 - **Lịch đăng:** thứ 3 và thứ 5 cho Non-Talkshow, ngày khác cho talkshow cũ. Đọc lịch hẹn giờ từ YouTube nếu bạn nối kênh (chỉ đọc).
 - **Dung lượng:** cộng dung lượng thư mục video nguồn và thành phẩm, chỉ ra video nguồn của ngày đã xong để bạn tự dọn.
 - **Lịch trên web (tuỳ chọn):** một trang miễn phí trên Cloudflare Pages cho người tải hộ, có nút mở thư mục Google Drive để tải video lên.
-- **Tab Timeline và tiêu đề:** mở Claude Code với yêu cầu gõ sẵn cho từng video, rồi hiện kết quả trong app.
 - **Tự cập nhật:** kiểm tra GitHub Releases mỗi ngày một lần, đối chiếu SHA-256 trước khi thay tệp.
 - **Giao diện sáng, tối** theo Windows, tìm kiếm nhanh (Ctrl+F), thu gọn từng mục.
 
@@ -126,7 +125,6 @@ src/            mã Rust
   ytdl.rs       gọi yt-dlp (chỉ đọc)
   youtube.rs    nối YouTube Data API (chỉ đọc)
   disk.rs       tính dung lượng thư mục
-  tt.rs         tab Timeline và tiêu đề
   web.rs        đồng bộ với Lịch trên web
   update.rs     tự cập nhật từ GitHub Releases
 web/            giao diện (HTML, CSS, JS nhúng vào exe) và worker.js cho Cloudflare Pages

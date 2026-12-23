@@ -1,6 +1,6 @@
 //! Máy chủ HTTP nội bộ (chỉ 127.0.0.1) phục vụ giao diện và các lệnh.
 
-use crate::{config, disk, store, tt, ui, update, web, youtube, ytdl};
+use crate::{config, disk, store, ui, update, web, youtube, ytdl};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::net::SocketAddr;
@@ -134,10 +134,6 @@ fn handle(mut req: Request) {
             update::install_on_exit();
             Ok(json!({"ok": true}))
         }
-        "/api/tt/status" => tt::status(),
-        "/api/tt/read" => tt::read(&b),
-        "/api/tt/srt" => tt::srt(&b),
-        "/api/tt/open" => tt::open(&b),
         "/api/web/set" => web::set(&b),
         "/api/web/off" => web::off(),
         "/api/web/push" => web::push(&b),

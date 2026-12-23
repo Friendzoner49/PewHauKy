@@ -4,7 +4,6 @@
 mod disk;
 mod server;
 mod store;
-mod tt;
 mod ui;
 mod update;
 mod util;

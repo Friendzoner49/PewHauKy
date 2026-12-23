@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.28 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.29 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -351,7 +351,7 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Hoàn tác trên dòng vẫn đưa video về chưa làm.
    - Bản này không đổi trang web: đã tải thư mục của bản 0.2.20 lên rồi thì chỉ cần cài app.
 
-23. TAB "TIMELINE & TIÊU ĐỀ" (mới ở bản 0.2.22)
+23. TAB "TIMELINE & TIÊU ĐỀ" (mới ở bản 0.2.22, đã bỏ từ bản 0.2.29, xem mục 30)
    Tab này ghép skill làm timeline, nội dung chính và tiêu đề vào app. App không tự chạy AI: nó mở
    Claude Code trong một cửa sổ riêng, gõ sẵn yêu cầu cho video, rồi đọc kết quả trong thư mục để hiện lên.
    Cài một lần:
@@ -457,3 +457,12 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Buổi chưa có clip hiện tối đa 2 clip gần đó (±2 ngày) và clip đó đang tính cho buổi nào. Thấy sai thì bấm
      "Clip này của buổi này" để gắn tay; buổi đang giữ clip đó sẽ được ghép lại hoặc về Cần làm. Buổi bạn gắn tay có
      link "Bỏ gắn tay" để app tự ghép lại. Các ngày bạn đã bấm Xong hay Bỏ qua vẫn giữ nguyên.
+
+30. BẢN 0.2.29: BỎ TAB "TIMELINE & TIÊU ĐỀ"
+   - Việc làm timeline và tiêu đề chuyển sang app PewHauKy. Tracker không còn tab này, không còn nút
+     chọn file .srt và nút "Mở Claude Code".
+   - App không xoá gì trên máy: thư mục cài skill (ví dụ K:\TimelinePewPew, với vao\, lam\, cau-hinh.json),
+     thư mục secondbrain\production\timeline-tieu-de và đường dẫn đã lưu trong cài đặt vẫn nguyên.
+   - Ba ô Thumbnail, Tiêu đề, Timeline ở từng video vẫn còn. Trước đây app tự đánh dấu Tiêu đề và Timeline
+     khi video có bản chốt trong secondbrain; giờ bạn tự bấm hai ô đó.
+   - Bản này gồm cả phần ghép clip của 0.2.28.
