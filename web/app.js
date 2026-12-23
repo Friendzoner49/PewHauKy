@@ -1220,7 +1220,7 @@ function webSnapshot() {
   // chỉ gửi video chắc chắn cần VPN (tối đa 80 mục, xét trong 300 mục sắp tới); còn lại bạn tự tải hoặc kiểm tra sau
   for (const r of planRows(300)) { if (dl.length >= 80) break; if (dlNeedsHelper(r.g)) dl.push(dlRow(r.g, r.t, r.name, r.key, r.postOn)); }
   WEB.keys = keys;
-  // 0.2.29: bỏ ba ô Thumbnail, Tiêu đề, Timeline. Trang web cũ (trước bản 8) vẫn vẽ ba ô,
+  // 0.2.30: bỏ ba ô Thumbnail, Tiêu đề, Timeline. Trang web cũ (trước bản 8) vẫn vẽ ba ô,
   // nên vẫn gửi dấu đã lưu cho trang cũ để trang không hiện "Chưa" ở mọi video cho tới khi bạn tải mã mới lên.
   const prog = {}, all = ((ST.web || {}).remoteVersion || 0) < 8 ? ST.prog || {} : {};
   const addP = (k) => { if (k && all[k]) prog[k] = all[k]; };
