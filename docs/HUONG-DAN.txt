@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.30 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.31 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -473,3 +473,11 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Bản này ĐỔI trang web (mã bản 8): bấm Mở thư mục tải lên trong Cài đặt, rồi trên Cloudflare Pages
      bấm Create a new deployment và kéo thả thư mục cloudflare-pages lên, như mục 15. Chưa tải lên lại
      thì trang cũ vẫn chạy và vẫn hiện ba ô như trước, Cài đặt sẽ nhắc.
+
+32. BẢN 0.2.31: SỬA NÚT CHỒNG NHAU, Ô VPN CHỈ CÒN CÓ HOẶC KHÔNG
+   - Dòng gợi ý "Clip ... đang tính cho buổi ... · Clip này của buổi này" giờ nằm dòng riêng dưới dòng video,
+     không chiếm chỗ của nút nữa. Cửa sổ hẹp thì ô VPN và nút Mở, Chép link xuống dòng thay vì đè lên nhau.
+   - Ô VPN chỉ còn hai trạng thái: "Cần VPN" và "Không cần VPN". Bấm để đổi qua lại.
+     Video chưa kiểm tra hiện "Không cần VPN" và không lên thẻ Cần tải trên web. App vẫn nhớ video nào chưa
+     kiểm tra, nên nút "tắt VPN rồi bấm vào đây để kiểm tra" vẫn xét tới các video đó.
+   - Trang web không đổi, không cần tải lên lại (vẫn cần tải lên một lần cho bản 0.2.30 nếu bạn chưa làm).

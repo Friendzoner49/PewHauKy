@@ -28,8 +28,8 @@ a:hover{text-decoration:underline}
 .nx-date .wd{font-size:14px;font-weight:400;color:var(--muted)}
 .nx-links{margin:8px 0 12px}
 .nx-act{gap:10px}
-.st{display:flex;gap:8px;align-items:center;padding:2px 0;min-width:0}
-.st .t{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.st{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:2px 0;min-width:0}
+.st .t{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:8em;flex:1 1 0}
 .st .t:hover{color:var(--blue)}
 .st .meta{color:var(--muted);font-size:12px;white-space:nowrap}
 .st .btns{display:flex;gap:4px;margin-left:auto;flex:none}
@@ -45,7 +45,9 @@ a:hover{text-decoration:underline}
 .q.is-next{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .qd .dt{font-weight:700;display:block}.qd .wd{color:var(--muted);font-size:12px;margin-right:6px}
 .qs{min-width:0}
-.qx{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.qx{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:380px}
+/* 0.2.31: gợi ý clip gần đó nằm dòng riêng dưới dòng video, không chiếm chỗ của nút */
+.qn{grid-column:2/-1;margin-top:-6px;display:flex;flex-direction:column;gap:2px}
 .q.done .qd .dt,.q.done .qs .t,.q.skip .qd .dt,.q.skip .qs .t{text-decoration:line-through;color:var(--muted)}
 .q.done,.q.skip{opacity:.6}
 .q.done .st .btns,.q.skip .st .btns{display:none}
@@ -62,7 +64,7 @@ a:hover{text-decoration:underline}
 .data{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;font-size:13px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#2b2b36;border:1px solid #444;padding:8px 16px;border-radius:8px;z-index:50}
 .chip.warn{color:var(--warn);border-color:#5a4520}
-.st .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.st .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:4em;flex:0 1 16em}
 .qd .muted{display:block}
 #after{margin-bottom:22px}
 .note-after{margin:0 2px 8px}

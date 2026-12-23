@@ -638,13 +638,14 @@ const ACCESS_WHY = {
   noformat: "YouTube chưa có định dạng để tải",
 };
 const accessWhy = (a) => ACCESS_WHY[a.s] || "yt-dlp báo lỗi";
+// 0.2.31: ô VPN chỉ còn hai trạng thái. Video chưa kiểm tra hiện "Không cần VPN" (không lên web, giống trước),
+// nhưng app vẫn nhớ là chưa kiểm tra để nút kiểm tra VPN vẫn xét tới.
 function vpnChip(id) {
-  const v = vpnOf(id);
-  const tip = "Bấm để đổi: cần VPN, không cần VPN, chưa rõ. Thẻ Cần tải trên web chỉ hiện video cần VPN.";
-  if (v === "need") return `<a class="chip warn" data-act="vpnMark" data-id="${id}" title="Video này bị chặn khi tải ngoài Việt Nam. ${tip}">Cần VPN</a>`;
-  if (v === "free") return `<a class="chip" data-act="vpnMark" data-id="${id}" title="Tải được không cần VPN, bạn tự tải. ${tip}">Không cần VPN</a>`;
-  if ((ST.vpn || {})[id] === "maybe") return `<a class="chip ghost warn" data-act="vpnMark" data-id="${id}" title="Lúc tắt VPN, YouTube báo không xem được. Bật VPN rồi thử lại để biết chắc. ${tip}">VPN? (có thể cần)</a>`;
-  return `<a class="chip ghost" data-act="vpnMark" data-id="${id}" title="Chưa rõ có cần VPN không. ${tip}">VPN?</a>`;
+  const tip = "Bấm để đổi giữa cần VPN và không cần VPN. Thẻ Cần tải trên web chỉ hiện video cần VPN.";
+  if (vpnOf(id) === "need") return `<a class="chip warn" data-act="vpnMark" data-id="${id}" title="Video này bị chặn khi tải ngoài Việt Nam. ${tip}">Cần VPN</a>`;
+  const m = (ST.vpn || {})[id];
+  const why = m === "free" ? "Tải được không cần VPN, bạn tự tải." : m === "maybe" ? "Lúc tắt VPN, YouTube báo không xem được; bật VPN rồi thử lại để biết chắc." : "Chưa kiểm tra, tạm coi là không cần VPN.";
+  return `<a class="chip" data-act="vpnMark" data-id="${id}" title="${why} ${tip}">Không cần VPN</a>`;
 }
 function streamLine(id, title, sec, est, extra = "", note = "") {
   const geo = isGeo(id);
@@ -949,7 +950,7 @@ function renderNeed() {
     const unk = vpnUnknownIds().length;
     const nd = (() => { let n = 0; for (const r of planRows(300)) { if (n >= 80) break; if (dlNeedsHelper(r.g)) n++; } return n; })();
     const ne = vpnErrList().length;
-    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video chắc chắn cần VPN: ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa rõ, không lên web: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
+    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video chắc chắn cần VPN: ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa kiểm tra, đang tính là không cần VPN: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
     if (ne && UI.vpnErrs) html += vpnErrHtml();
   }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
@@ -1054,12 +1055,13 @@ function rowHtml(g, chip) {
   else status = `<button class="small" data-act="mark" data-d="${g.date}" data-s="done">Xong</button><button class="small" data-act="mark" data-d="${g.date}" data-s="skip" title="Không có đoạn talkshow: tính là xong">Bỏ qua</button>`;
   if (st === "clip" && g.pinned) status += ` <a class="small" data-act="mark" data-d="${g.date}" data-s="" title="Bạn đã gắn clip này cho buổi này; bỏ gắn thì app tự ghép lại">Bỏ gắn tay</a>`;
   // buổi chưa có clip: clip gần đó (±3 ngày) đang tính cho buổi nào, để bạn thấy và đổi nếu app ghép sai
-  if (st === "todo" && g.near && g.near.length) status += g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a> ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a></div>`).join("");
+  const near = st === "todo" && g.near && g.near.length ? g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a> ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a></div>`).join("") : "";
   const files = [g.srcFiles.length ? `<span class="chip info">Nguồn ${fmtGB(g.srcBytes)}</span>` : "", g.outFiles.length ? `<span class="chip info">Có thành phẩm</span>` : ""].join("");
   return `<div class="q${cls}${M.next === g ? " is-next" : ""}" data-key="${g.date}" data-kind="talk"${chip ? "" : ` id="d-${g.date}"`}>
     <div class="qd">${chip ? `<span class="tchip t-talk">Talkshow</span>` : ""}<span class="dt">${fmtDate(g.date)}${g.approx ? "?" : ""}</span><span class="wd">${weekday(g.date)}</span>${g.isAnchor ? `<span class="chip">mốc</span>` : ""}${g.approx ? `<span class="small muted">ước tính</span>` : ""}${g.after && g.recent && st === "todo" ? `<span class="small muted">mới live</span>` : ""}</div>
     <div class="qs">${groupLinks(g)}</div>
     <div class="qx">${files}${status}${st === "todo" && !g.isAnchor && !g.after ? `<a class="setanchor small" data-act="setAnchorDate" data-d="${g.date}" title="Bắt đầu hàng đợi từ ngày này">Đặt làm mốc</a>` : ""}</div>
+    ${near ? `<div class="qn">${near}</div>` : ""}
   </div>`;
 }
 
@@ -1293,7 +1295,7 @@ function vpnErrHtml() {
     ${L.map((x) => `<div class="st"><a class="t" data-act="open" data-id="${x.id}" title="Mở trên YouTube">${esc(x.label)}</a>
       <span class="note small warn" title="${esc(x.a.msg || "")}">${esc(accessWhy(x.a))} · ${ago(x.a.at)}</span>
       <span class="btns">${vpnChip(x.id)}<button class="small" data-act="open" data-id="${x.id}">Mở</button><button class="small" data-act="copy" data-id="${x.id}">Chép link</button></span></div>`).join("")}
-    ${maybe ? `<div class="row" style="margin-top:6px"><button class="primary small" data-act="vpnConfirm" title="Chỉ đọc thông tin, không tải">Bật VPN rồi bấm: thử lại ${maybe} video "có thể cần VPN"</button><span class="small muted">đọc được khi bật VPN nghĩa là chắc chắn cần VPN, app tự đánh dấu và đưa lên web</span></div>` : ""}
+    ${maybe ? `<div class="row" style="margin-top:6px"><button class="primary small" data-act="vpnConfirm" title="Chỉ đọc thông tin, không tải">Bật VPN rồi bấm: thử lại ${maybe} video YouTube báo không xem được</button><span class="small muted">đọc được khi bật VPN nghĩa là chắc chắn cần VPN, app tự đánh dấu và đưa lên web</span></div>` : ""}
   </div>`;
 }
 // Bật VPN rồi thử lại các video "có thể cần VPN": video kiểm tra VPN đọc được (VPN đang bật) và video đó cũng đọc
@@ -1712,11 +1714,10 @@ document.addEventListener("click", async (ev) => {
   else if (a === "vpnErrs") { UI.vpnErrs = !UI.vpnErrs; renderNeed(); }
   else if (a === "vpnMark") {
     const id = el.dataset.id, v = vpnOf(id);
-    const nx = v === "need" ? "free" : v === "free" ? "" : "need";
-    // bỏ đánh dấu một video bị yt-dlp báo chặn vùng thì nó vẫn là "cần VPN", nên ghi hẳn "free"
-    await vpnSave({ [id]: nx || (isGeo(id) ? "free" : null) });
+    const nx = v === "need" ? "free" : "need";
+    await vpnSave({ [id]: nx });
     render();
-    toast(nx === "need" ? "Đã đánh dấu cần VPN: video này có trên thẻ Cần tải của web." : nx === "free" ? "Đã đánh dấu không cần VPN: video này không lên web, bạn tự tải." : "Đã để chưa rõ: video này không lên web.", 4000);
+    toast(nx === "need" ? "Đã đánh dấu cần VPN: video này có trên thẻ Cần tải của web." : "Đã đánh dấu không cần VPN: video này không lên web, bạn tự tải.", 4000);
   }
   else if (a === "spMark") {
     const k = el.dataset.k, s2 = el.dataset.s;
