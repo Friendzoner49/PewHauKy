@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.31 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.32 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -481,3 +481,16 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      Video chưa kiểm tra hiện "Không cần VPN" và không lên thẻ Cần tải trên web. App vẫn nhớ video nào chưa
      kiểm tra, nên nút "tắt VPN rồi bấm vào đây để kiểm tra" vẫn xét tới các video đó.
    - Trang web không đổi, không cần tải lên lại (vẫn cần tải lên một lần cho bản 0.2.30 nếu bạn chưa làm).
+
+33. BẢN 0.2.32: LẤY NGÀY PHÁT THẬT QUA YOUTUBE ĐÃ NỐI
+   - Lỗi: kênh PewPew Game để chế độ 18+, nên yt-dlp (chưa đăng nhập) không đọc được giờ phát của các buổi
+     live ở đó, bật VPN cũng vậy. Các buổi đó giữ ngày ước tính theo thứ tự trong danh sách, có buổi lệch
+     cả tuần (ví dụ buổi "Tại sao linh vật không phải là con Gián…" live ngày 2/11/2026 hiện thành 10/11?).
+   - Bản này: khi đã nối YouTube, mỗi lần app đọc YouTube (lúc mở app, bấm Quét lại, hoặc nút "Lấy giờ chính
+     xác" trong Cài đặt) app hỏi YouTube giờ phát thật của mọi stream chưa có ngày chính xác. Cách này đọc
+     được cả video 18+, không cần VPN, mỗi 50 video tốn 1 đơn vị hạn mức YouTube (mỗi ngày có 10.000).
+   - Stream có ngày thật thì tự chuyển sang đúng ngày: thứ tự Cần làm, ghép clip và ngày đăng dự kiến tính lại
+     theo. Video không còn trên YouTube thì app chờ 7 ngày mới hỏi lại.
+   - Dấu Xong, Bỏ qua, gắn tay vẫn ở ngày bạn đã bấm. Video đã hẹn giờ trên kênh của bạn không đổi.
+   - yt-dlp báo "giới hạn độ tuổi" không còn bị coi là video đã bị xoá.
+   - Chưa nối YouTube thì nút vẫn dùng yt-dlp như cũ (cần bật VPN), và video 18+ vẫn chưa đọc được.

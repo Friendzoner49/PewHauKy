@@ -1127,7 +1127,7 @@ function renderSettings() {
       Stream nguồn: ${M.total} stream, cập nhật ${ago(ST.streamsUpdated)}</div><button class="primary" data-act="scanAll">Quét lại</button>
     <div>Stream chưa có ngày sau mốc: ${M.undated.length}</div><button data-act="refMore">Lấy ngày thêm 40</button>
     <div>File dữ liệu: ${ST.importInfo ? `đã nhập ${ago(ST.importInfo.at)} (${ST.importInfo.streams} stream, ${ST.importInfo.episodes} tập từ kênh khác)` : "chưa nhập"}</div><button data-act="import">Nhập file dữ liệu…</button>
-    <div>Stream có ngày ước tính: ${approxIds().length}</div><button data-act="refExact" ${approxIds().length ? "" : "disabled"}>Lấy giờ chính xác cho ${approxIds().length} stream (cần bật VPN)</button>
+    <div>Stream có ngày ước tính: ${approxIds().length}</div><button data-act="refExact" ${approxIds().length ? "" : "disabled"}>Lấy giờ chính xác cho ${approxIds().length} stream ${(ST.youtube || {}).connected ? "(qua YouTube đã nối)" : "(cần bật VPN)"}</button>
   </div>
   <p class="small muted">App chỉ đọc tiêu đề, ngày, thời lượng bằng yt-dlp (luôn kèm --skip-download). App không tải video và không xoá tệp. Ngày tính theo giờ Việt Nam. Dữ liệu lưu ở ${esc(ST.dataDir || "")}.</p>`;
 }
@@ -1527,7 +1527,7 @@ function ytExpCheck() {
 // Quét lại: đọc lịch hẹn giờ trên YouTube, điền vào Lịch đăng
 async function ytScan(quiet) {
   const pubs = () => new Map((ST.myVideos || []).filter((v) => v.pub).map((v) => [v.id, v.pub]));
-  const before = pubs();
+  const before = pubs(), ap0 = approxIds().length;
   if (!quiet) toast("Đang quét lịch trên YouTube…", 30000);
   ST.youtube = { ...(ST.youtube || {}), syncing: true }; renderCal();
   try { await api("/api/yt/sync", {}); } catch (e) { /* lỗi hiện ở dòng YouTube */ }
@@ -1536,8 +1536,10 @@ async function ytScan(quiet) {
   const after = pubs();
   let added = 0, moved = 0;
   for (const [id, d] of after) { if (!before.has(id)) added++; else if (before.get(id) !== d) moved++; }
+  // 0.2.32: lần đọc YouTube cũng lấy giờ phát thật cho stream đang có ngày ước tính
+  const fixed = Math.max(0, ap0 - approxIds().length);
   if (y.lastErr) toast(y.lastErr, 6000);
-  else if (!quiet || added || moved) toast(`Đã quét: ${y.scheduled || 0} video hẹn giờ${added ? `, ${added} video mới hẹn` : ""}${moved ? `, ${moved} video đổi ngày` : ""}${!added && !moved ? ", lịch không đổi" : ""}.`, 5000);
+  else if (!quiet || added || moved || fixed) toast(`Đã quét: ${y.scheduled || 0} video hẹn giờ${added ? `, ${added} video mới hẹn` : ""}${moved ? `, ${moved} video đổi ngày` : ""}${!added && !moved ? ", lịch không đổi" : ""}${fixed ? `. ${fixed} stream có ngày ước tính đã có ngày phát thật` : ""}.`, 6000);
   webSync();
 }
 // Nút "Quét lại" duy nhất: thư mục trên máy + một lần quét song song ở app (lịch YouTube, live mới,
@@ -1806,7 +1808,11 @@ document.addEventListener("click", async (ev) => {
   else if (a === "refAll") startJob({ kind: "streams", urls: c.sources }, fetchDates);
   else if (a === "refMore" || a === "refAnchor") fetchDates();
   else if (a === "import") await importData();
-  else if (a === "refExact") { const ids = approxIds(); if (ids.length) startJob({ kind: "details", ids }); }
+  else if (a === "refExact") {
+    // đã nối YouTube: đọc bằng YouTube (đọc được cả video giới hạn độ tuổi); còn sót thì mới dùng yt-dlp (cần VPN)
+    if ((ST.youtube || {}).connected) await ytScan(false);
+    else { const ids = approxIds(); if (ids.length) startJob({ kind: "details", ids }); }
+  }
   else if (a === "cancel") { afterJob = null; await api("/api/cancel", {}); }
   else if (a === "hideJob") { JOB = { state: "idle" }; renderJob(); }
 });

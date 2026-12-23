@@ -173,7 +173,8 @@ fn run_mode(mut cmd: std::process::Command, access: bool, mut on_line: impl FnMu
                                 if kind == "region" || (access && kind == "unavailable" && v["streams"][&id]["geo"].as_bool() == Some(true)) {
                                     // bị chặn theo vùng: video vẫn còn, chỉ cần VPN
                                     v["streams"][&id]["geo"] = json!(true);
-                                } else if !access && kind != "net" && kind != "bot" {
+                                } else if !access && kind != "net" && kind != "bot" && kind != "age" {
+                                    // giới hạn độ tuổi: video vẫn còn, chỉ là yt-dlp chưa đăng nhập nên không đọc được
                                     v["streams"][&id]["err"] = json!(true);
                                 }
                             }

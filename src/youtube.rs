@@ -59,7 +59,7 @@ pub fn status() -> Value {
         "clientId": v["clientId"].as_str().map(|s| s.chars().take(12).collect::<String>() + "…"),
         "connected": v["refresh"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
         "channel": v["channel"], "lastSync": v["lastSync"], "lastErr": v["lastErr"], "count": v["count"],
-        "scheduled": v["scheduled"], "syncing": *SYNCING.lock().unwrap(),
+        "scheduled": v["scheduled"], "dates": v["dates"], "syncing": *SYNCING.lock().unwrap(),
         // hết hạn (dự án Google ở chế độ Testing chỉ giữ quyền 7 ngày): app tự hiện bảng xác nhận lại
         "expired": v["expired"].as_bool().unwrap_or(false) && v["clientId"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
     })
@@ -417,10 +417,135 @@ fn sync_inner(v: &mut Value) -> Result<(), String> {
         d["ytSync"] = json!(now_secs());
     });
     store::flush();
+    // 0.2.32: ngày giờ phát thật của các stream chỉ có ngày ước tính. Lỗi ở bước này không làm hỏng lần đọc lịch.
+    match fill_dates(&tok) {
+        Ok(n) => v["dates"] = json!(n),
+        Err(e) => log(&format!("youtube dates: {e}")),
+    }
     v["lastSync"] = json!(now_secs());
     v["count"] = json!(n);
     v["scheduled"] = json!(sched);
     Ok(())
+}
+
+/// "PT2H42M15S" → giây.
+fn iso_dur(s: &str) -> Option<i64> {
+    let s = s.strip_prefix('P')?;
+    let (days, time) = s.split_once('T').unwrap_or((s, ""));
+    let mut total = 0i64;
+    let mut num = String::new();
+    for (part, is_time) in [(days, false), (time, true)] {
+        for c in part.chars() {
+            if c.is_ascii_digit() {
+                num.push(c);
+                continue;
+            }
+            let n: i64 = num.parse().ok()?;
+            num.clear();
+            total += n * match (c, is_time) {
+                ('D', false) => 86400,
+                ('W', false) => 7 * 86400,
+                ('H', true) => 3600,
+                ('M', true) => 60,
+                ('S', true) => 1,
+                _ => return None,
+            };
+        }
+    }
+    Some(total)
+}
+
+/// Lấy giờ phát thật cho các stream chưa có ngày chính xác bằng YouTube Data API (videos.list, mỗi lần 50 video,
+/// tốn 1 đơn vị hạn mức). Cách này đọc được cả video giới hạn độ tuổi mà yt-dlp không đọc được khi chưa đăng nhập,
+/// ví dụ các buổi live trên kênh PewPew Game (kênh để chế độ 18+). Chỉ đọc. Trả về số stream đã có ngày.
+fn fill_dates(tok: &str) -> Result<usize, String> {
+    const MISS_AGAIN: u64 = 7 * 86400;
+    let now = now_secs();
+    let ids: Vec<String> = {
+        let d = store::get();
+        let mut ids: Vec<String> = d["streams"]
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .filter(|(id, s)| {
+                        crate::ytdl::valid_id(id)
+                            && s["rts"].is_null()
+                            && s["ts"].is_null()
+                            && !s["ud"].as_str().map(|u| u.len() == 8).unwrap_or(false)
+                            && s["apiMiss"].as_u64().map(|t| now.saturating_sub(t) > MISS_AGAIN).unwrap_or(true)
+                    })
+                    .map(|(id, _)| id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        ids.sort();
+        ids.truncate(1000);
+        ids
+    };
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let api = base("api");
+    let mut got: Vec<Value> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for chunk in ids.chunks(50) {
+        let p = http("GET", &format!("{api}/videos?part=snippet,contentDetails,liveStreamingDetails,status&maxResults=50&id={}", chunk.join(",")), None, Some(tok))?;
+        for it in p["items"].as_array().into_iter().flatten() {
+            let id = it["id"].as_str().unwrap_or("").to_string();
+            if !crate::ytdl::valid_id(&id) {
+                continue;
+            }
+            seen.insert(id.clone());
+            let live = &it["liveStreamingDetails"];
+            let start = live["actualStartTime"].as_str().and_then(parse_time);
+            let published = it["snippet"]["publishedAt"].as_str().and_then(parse_time);
+            // buổi live chưa diễn ra (chỉ có giờ hẹn) thì chưa có ngày phát
+            let upcoming = start.is_none() && live["scheduledStartTime"].is_string();
+            got.push(json!({
+                "id": id, "rts": if upcoming { None } else { start }, "ts": if upcoming || start.is_some() { None } else { published },
+                "dur": it["contentDetails"]["duration"].as_str().and_then(iso_dur),
+                "title": it["snippet"]["title"].as_str().unwrap_or("").chars().take(300).collect::<String>(),
+            }));
+        }
+    }
+    let mut n = 0usize;
+    store::with(|d| {
+        for g in &got {
+            let id = g["id"].as_str().unwrap_or("");
+            let s = &mut d["streams"][id];
+            if !s.is_object() {
+                continue;
+            }
+            if !g["rts"].is_null() {
+                s["rts"] = g["rts"].clone();
+            } else if !g["ts"].is_null() {
+                s["ts"] = g["ts"].clone();
+            } else {
+                continue;
+            }
+            n += 1;
+            if s["d"].is_null() && g["dur"].as_i64().map(|x| x > 0).unwrap_or(false) {
+                s["d"] = g["dur"].clone();
+            }
+            if s["t"].as_str().map(|t| t.is_empty()).unwrap_or(true) && g["title"].as_str().map(|t| !t.is_empty()).unwrap_or(false) {
+                s["t"] = g["title"].clone();
+            }
+            s["dateSrc"] = json!("api");
+            // video vẫn còn trên YouTube: lần yt-dlp báo lỗi trước (thường là giới hạn độ tuổi) không phải video bị xoá
+            if let Some(o) = s.as_object_mut() {
+                o.remove("err");
+                o.remove("apiMiss");
+            }
+        }
+        for id in &ids {
+            if !seen.contains(id) && d["streams"][id].is_object() {
+                d["streams"][id]["apiMiss"] = json!(now);
+            }
+        }
+    });
+    store::flush();
+    log(&format!("youtube dates: {n} of {} streams got a date", ids.len()));
+    Ok(n)
 }
 
 /// Lúc mở app: đã kết nối thì đọc lịch một lần.
