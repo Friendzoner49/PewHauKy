@@ -1,6 +1,18 @@
 <p align="center"><img src="assets/logo.png" width="109" alt="Логотип PewHauKy"></p>
 <h1 align="center">PewHauKy</h1>
+<p align="center">Нарезка и склейка очень длинных ток-шоу и стримов, с чатом поверх видео. Для Windows.</p>
 <p align="center"><a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> · <b>Русский</b></p>
+
+<p align="center">
+  <a href="https://github.com/Friendzoner49/PewHauKy/releases/latest"><img src="https://img.shields.io/github/v/release/Friendzoner49/PewHauKy?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=125fd6" alt="версия"></a>
+  <img src="https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Windows%2010%20%7C%2011-125fd6" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-2ea552" alt="GPL-3.0"></a>
+</p>
+
+<p align="center"><a href="https://github.com/Friendzoner49/PewHauKy/releases/latest"><img src="assets/download-ru.svg" height="64" alt="Скачать для Windows"></a></p>
+<p align="center"><a href="https://github.com/Friendzoner49/PewHauKy/releases">Все версии и список изменений</a></p>
+
+<p align="center"><a href="#возможности">Возможности</a> · <a href="#установка">Установка</a> · <a href="#быстрый-старт">Быстрый старт</a> · <a href="#полезно-знать">Полезно знать</a> · <a href="#сообщить-об-ошибке">Сообщить об ошибке</a> · <a href="#сборка-из-исходников">Сборка из исходников</a></p>
 
 PewHauKy: небольшое приложение для Windows, которое режет и склеивает очень длинные записи, например ток-шоу и трансляции на 7–12 часов. Поверх картинки можно наложить чат трансляции с прозрачным фоном. Интерфейс на русском, английском и вьетнамском языках.
 
@@ -21,7 +33,7 @@ PewHauKy: небольшое приложение для Windows, которое
 
 ## Установка
 
-1. Скачайте zip для Windows в разделе [Releases](../../releases) и распакуйте его.
+1. Откройте [последнюю версию](../../releases/latest), скачайте файл с окончанием `windows.zip` и распакуйте его.
 2. Запустите `PewHauKy.exe`. Устанавливать ничего не нужно.
 
 У приложения нет цифровой подписи, поэтому при первом запуске Windows может показать предупреждение «Система Windows защитила ваш компьютер». Нужна 64-разрядная Windows 10 или 11.

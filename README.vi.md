@@ -1,6 +1,18 @@
 <p align="center"><img src="assets/logo.png" width="109" alt="Logo PewHauKy"></p>
 <h1 align="center">PewHauKy</h1>
+<p align="center">Cắt ghép talkshow và buổi live rất dài, đè được live chat lên video. Dành cho Windows.</p>
 <p align="center"><a href="README.md">English</a> · <b>Tiếng Việt</b> · <a href="README.ru.md">Русский</a></p>
+
+<p align="center">
+  <a href="https://github.com/Friendzoner49/PewHauKy/releases/latest"><img src="https://img.shields.io/github/v/release/Friendzoner49/PewHauKy?label=phi%C3%AAn%20b%E1%BA%A3n&color=125fd6" alt="phiên bản"></a>
+  <img src="https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Windows%2010%20%7C%2011-125fd6" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-GPL--3.0-2ea552" alt="GPL-3.0"></a>
+</p>
+
+<p align="center"><a href="https://github.com/Friendzoner49/PewHauKy/releases/latest"><img src="assets/download-vi.svg" height="64" alt="Tải về cho Windows"></a></p>
+<p align="center"><a href="https://github.com/Friendzoner49/PewHauKy/releases">Mọi phiên bản và ghi chú thay đổi</a></p>
+
+<p align="center"><a href="#app-làm-được-gì">App làm được gì</a> · <a href="#cài-đặt">Cài đặt</a> · <a href="#bắt-đầu-nhanh">Bắt đầu nhanh</a> · <a href="#nên-biết">Nên biết</a> · <a href="#báo-lỗi">Báo lỗi</a> · <a href="#dựng-từ-mã-nguồn">Dựng từ mã nguồn</a></p>
 
 PewHauKy là app Windows gọn nhẹ để cắt và ghép các video rất dài, như talkshow hay buổi phát trực tiếp 7 đến 12 tiếng. App còn đè được khung live chat nền trong suốt lên hình. Giao diện có tiếng Việt, tiếng Anh và tiếng Nga.
 
@@ -21,7 +33,7 @@ PewHauKy là app Windows gọn nhẹ để cắt và ghép các video rất dài
 
 ## Cài đặt
 
-1. Tải file zip cho Windows ở [Releases](../../releases) rồi giải nén.
+1. Mở [bản mới nhất](../../releases/latest), tải file có đuôi `windows.zip` rồi giải nén.
 2. Mở `PewHauKy.exe`, không cần cài gì thêm.
 
 App chưa có chữ ký số nên lần đầu Windows có thể hiện "Windows protected your PC". App cần Windows 10 hoặc 11 bản 64-bit.

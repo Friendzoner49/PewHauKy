@@ -1,6 +1,18 @@
 <p align="center"><img src="assets/logo.png" width="109" alt="PewHauKy logo"></p>
 <h1 align="center">PewHauKy</h1>
+<p align="center">Cut and join very long talk shows and streams, with live chat on top. For Windows.</p>
 <p align="center"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ru.md">Русский</a></p>
+
+<p align="center">
+  <a href="https://github.com/Friendzoner49/PewHauKy/releases/latest"><img src="https://img.shields.io/github/v/release/Friendzoner49/PewHauKy?label=version&color=125fd6" alt="version"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-125fd6" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2ea552" alt="GPL-3.0"></a>
+</p>
+
+<p align="center"><a href="https://github.com/Friendzoner49/PewHauKy/releases/latest"><img src="assets/download-en.svg" height="64" alt="Download for Windows"></a></p>
+<p align="center"><a href="https://github.com/Friendzoner49/PewHauKy/releases">All versions and release notes</a></p>
+
+<p align="center"><a href="#what-it-does">What it does</a> · <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#good-to-know">Good to know</a> · <a href="#report-a-problem">Report a problem</a> · <a href="#build-from-source">Build from source</a></p>
 
 PewHauKy is a small Windows app for cutting and joining very long recordings, such as 7 to 12 hour talk shows and streams. It can also place a transparent live chat video on top of the picture. The interface is in English, Vietnamese and Russian.
 
@@ -21,7 +33,7 @@ PewHauKy is a small Windows app for cutting and joining very long recordings, su
 
 ## Install
 
-1. Download the Windows zip from [Releases](../../releases) and unpack it.
+1. Open the [latest version](../../releases/latest), download the file that ends in `windows.zip` and unpack it.
 2. Run `PewHauKy.exe`. Nothing needs to be installed.
 
 The app is not code-signed, so Windows may show "Windows protected your PC" the first time. It needs 64-bit Windows 10 or 11.
