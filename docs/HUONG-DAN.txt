@@ -506,4 +506,8 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      chờ lần sau.
    - Quét lại trong lúc app đang đọc YouTube (ví dụ lần đọc lúc mở app) thì chờ lần đọc đó xong, không còn báo
      "Chưa làm được: lịch YouTube (Đang đọc YouTube, chờ chút.)".
+   - Gợi ý "Clip ... đang tính cho buổi ..." có thêm link "Live quanh ngày này": bấm để xem các buổi live
+     trên kênh PewPew và PewPew Game trong 2 ngày trước và sau ngày ghi trên clip (ngày giờ Việt Nam, kênh,
+     thời lượng, tiêu đề; bấm tiêu đề để mở trên YouTube). Buổi đúng ngày có nhãn "trùng ngày", ngày còn
+     ước tính có dấu "?". Thời lượng clip ghi trong ngoặc để so với thời lượng buổi live.
    - Trang web không đổi, không cần tải lên lại.

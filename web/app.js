@@ -1045,6 +1045,31 @@ function renderCal() {
   el.innerHTML = html;
 }
 
+const dayNum = (d) => Math.round(Date.parse(d + "T00:00:00Z") / 86400000);
+// 0.2.33: buổi live của PewPew (cả hai kênh) quanh ngày ghi trên clip, để đối chiếu mà không phải mở kênh.
+// Ngày theo giờ Việt Nam; ngày còn ước tính có dấu "?". Bấm để mở hoặc đóng danh sách.
+function liveNear(date, days = 2) {
+  const out = [], n0 = dayNum(date);
+  for (const [id, s] of Object.entries(ST.streams || {})) {
+    const d = dateOf(s);
+    if (!d || !s.src || Math.abs(dayNum(d) - n0) > days || (s.d && durSec(s.d) < MIN_SEC)) continue;
+    out.push({ id, d, s, dd: dayNum(d) - n0, approx: isApprox(s) });
+  }
+  return out.sort((a, b) => a.d.localeCompare(b.d) || ((a.s.rts || a.s.ts || 0) - (b.s.rts || b.s.ts || 0)));
+}
+function liveAround(gdate, c) {
+  const k = gdate + "|" + c.id, L = liveNear(c.date), open = UI.nearOpen && UI.nearOpen.has(k);
+  const same = L.filter((x) => x.dd === 0 && !x.approx).length, sameApx = L.filter((x) => x.dd === 0 && x.approx).length;
+  const sum = same ? `${same} buổi live đúng ngày ${dm(c.date)}` : sameApx ? `${sameApx} buổi live ngày ${dm(c.date)}? (ngày ước tính)` : `không có buổi live nào ngày ${dm(c.date)}`;
+  let h = `<a data-act="nearLive" data-k="${esc(k)}" title="Buổi live trên kênh PewPew và PewPew Game trong 2 ngày trước và sau ngày ghi trên clip">${open ? "▾" : "▸"} Live quanh ngày này: ${sum}${L.length ? `, ${L.length} buổi trong ±2 ngày` : ""}</a>`;
+  if (open) h += `<div class="nl">${L.length ? L.map((x) => `<div class="nl-r${x.dd === 0 ? (x.approx ? " apx" : " same") : ""}${x.id === g0(gdate, x.id) ? " me" : ""}"><span class="nl-d">${dm(x.d)}${x.approx ? "?" : ""} ${weekday(x.d)}</span><span class="nl-c">${/pewpewgame/i.test(x.s.src) ? "PewPew Game" : "PewPew"}</span><span class="nl-l">${x.s.d ? fmtDur(durSec(x.s.d)) : ""}</span><a class="nl-t" data-act="open" data-id="${x.id}" title="${esc(x.s.t || x.id)}">${esc(x.s.t || x.id)}</a>${x.dd === 0 && !x.approx ? `<span class="chip ok">trùng ngày</span>` : x.approx ? `<span class="chip ghost">ngày ước tính</span>` : ""}</div>`).join("") : `<div>Không có buổi live nào trong 2 ngày trước và sau ${fmtDate(c.date)}.</div>`}</div>`;
+  return h;
+}
+// buổi live đang xem có trong danh sách không (để tô nhẹ dòng của chính nó)
+function g0(gdate, id) {
+  const g = (M.list || []).concat(M.afterList || []).find((x) => x.date === gdate);
+  return g && g.streams.some((s) => s.id === id) ? id : "";
+}
 function rowHtml(g, chip) {
   const st = g.state;
   const cls = st === "todo" ? "" : st === "skip" ? " skip" : " done";
@@ -1055,7 +1080,7 @@ function rowHtml(g, chip) {
   else status = `<button class="small" data-act="mark" data-d="${g.date}" data-s="done">Xong</button><button class="small" data-act="mark" data-d="${g.date}" data-s="skip" title="Không có đoạn talkshow: tính là xong">Bỏ qua</button>`;
   if (st === "clip" && g.pinned) status += ` <a class="small" data-act="mark" data-d="${g.date}" data-s="" title="Bạn đã gắn clip này cho buổi này; bỏ gắn thì app tự ghép lại">Bỏ gắn tay</a>`;
   // buổi chưa có clip: clip gần đó (±3 ngày) đang tính cho buổi nào, để bạn thấy và đổi nếu app ghép sai
-  const near = st === "todo" && g.near && g.near.length ? g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a> ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a></div>`).join("") : "";
+  const near = st === "todo" && g.near && g.near.length ? g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""} ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a> · ${liveAround(g.date, c)}</div>`).join("") : "";
   const files = [g.srcFiles.length ? `<span class="chip info">Nguồn ${fmtGB(g.srcBytes)}</span>` : "", g.outFiles.length ? `<span class="chip info">Có thành phẩm</span>` : ""].join("");
   return `<div class="q${cls}${M.next === g ? " is-next" : ""}" data-key="${g.date}" data-kind="talk"${chip ? "" : ` id="d-${g.date}"`}>
     <div class="qd">${chip ? `<span class="tchip t-talk">Talkshow</span>` : ""}<span class="dt">${fmtDate(g.date)}${g.approx ? "?" : ""}</span><span class="wd">${weekday(g.date)}</span>${g.isAnchor ? `<span class="chip">mốc</span>` : ""}${g.approx ? `<span class="small muted">ước tính</span>` : ""}${g.after && g.recent && st === "todo" ? `<span class="small muted">mới live</span>` : ""}</div>
@@ -1725,6 +1750,12 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "moreRows") { UI.limit += 60; renderQueue(); }
   else if (a === "vpnCheck") vpnCheck();
+  else if (a === "nearLive") {
+    UI.nearOpen = UI.nearOpen || new Set();
+    const k = el.dataset.k;
+    if (UI.nearOpen.has(k)) UI.nearOpen.delete(k); else UI.nearOpen.add(k);
+    renderLists();
+  }
   else if (a === "pinClip") {
     const c = M.clips && M.clips.find ? M.clips.find((x) => x.id === el.dataset.id) : null;
     await saveMark(el.dataset.d, "done", { clip: el.dataset.id, note: `Bạn gắn clip${c && c.date ? " " + fmtDate(c.date) : ""} cho buổi này` });

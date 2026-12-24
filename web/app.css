@@ -192,3 +192,11 @@ body.booting .top::after{content:"Đang mở…";font-size:12px;color:var(--mute
 .updnotes{white-space:pre-wrap;max-height:200px;overflow:auto;font:12px/1.5 Consolas,ui-monospace,monospace;margin:4px 0}
 .chip.ghost{border-style:dashed}
 a.chip[data-act=vpnMark]{cursor:pointer}
+/* 0.2.33: buổi live quanh ngày clip, trong gợi ý */
+.nl{margin:3px 0 4px 12px;display:flex;flex-direction:column;gap:1px;border-left:2px solid var(--line);padding-left:8px}
+.nl-r{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0}
+.nl-r.same{color:var(--text)}
+.nl-r.me .nl-t{font-weight:600}
+.nl-d{white-space:nowrap;min-width:5.5em}
+.nl-c,.nl-l{white-space:nowrap}
+.nl-t{flex:1 1 0;min-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
