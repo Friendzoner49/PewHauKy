@@ -1,4 +1,4 @@
-PewHauKy 0.4 - cut and join talk shows with live chat
+PewHauKy 0.4.1 - cut and join talk shows with live chat
 
 START
 Unpack the zip and open PewHauKy.exe. Nothing needs to be installed.
@@ -7,7 +7,9 @@ The first time, Windows may show "Windows protected your PC", because the app is
 LANGUAGE AND BUTTONS
 Choose English, Vietnamese or Russian in the Language menu.
 Point at any button to see what it does and its shortcut.
-Dark or light colors and the size of text and buttons (100% to 145%) are in File > Settings.
+The sun or moon button at the top right switches between light and dark.
+The app also switches by itself, by the clock of your PC: light from 6:00, dark from 18:00. You can turn this off in File > Settings.
+The size of text and buttons (100% to 145%) is there too.
 
 CUT
 1. Drop a video into the app, or press Open video.
@@ -29,7 +31,7 @@ Open video starts a new project, it does not join.
 EXPORT AND QUEUE
 1. Press Export video, then Start export. It runs in the background.
 2. Press Open another video and keep cutting. The next export waits in the queue.
-3. Press Export queue or the percent box on the right (Ctrl+U) to see progress, change the order, stop or export again.
+3. Press the progress box on the right, or Ctrl+U, to see progress, change the order, stop or export again.
 Each queued video keeps the cuts, chat and settings it had when you pressed Start export.
 To change a waiting video, press Take out to edit, then export it again.
 If one video fails, the next ones still run.

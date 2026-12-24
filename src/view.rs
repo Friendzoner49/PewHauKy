@@ -107,7 +107,7 @@ pub fn bold(s: impl Into<String>) -> RichText { RichText::new(s).family(FontFami
 fn bfont(s: f32) -> FontId { FontId::new(s, FontFamily::Name("b".into())) }
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Ic { Play, Pause, Prev1, Next1, Rew, Fwd, Rew2, Fwd2, MarkIn, MarkOut, EdgeL, EdgeR, Undo, Redo, Open, Save, Join, Chat, Export, Queue, Vol, Mute }
+pub enum Ic { Play, Pause, Prev1, Next1, Rew, Fwd, Rew2, Fwd2, MarkIn, MarkOut, EdgeL, EdgeR, Undo, Redo, Open, Save, Join, Chat, Export, Vol, Mute, Sun, Moon }
 
 pub fn icon(p: &Painter, r: Rect, ic: Ic, col: Color32) {
     let c = r.center();
@@ -136,10 +136,18 @@ pub fn icon(p: &Painter, r: Rect, ic: Ic, col: Color32) {
             p.add(Shape::line(v, st));
             p.add(Shape::convex_polygon(vec![pos2(e.x - s * 0.32, e.y - s * 0.05), pos2(e.x + s * 0.32, e.y - s * 0.05), pos2(e.x, e.y + s * 0.4)], col, Stroke::NONE));
         }
-        Ic::Queue => for (k, w) in [(-0.42f32, 0.75f32), (0.0, 0.75), (0.42, 0.75)] {
-            p.rect_filled(Rect::from_center_size(pos2(c.x + s * 0.16, c.y + s * k), vec2(s * w * 1.35, s * 0.17)), 1.0, col);
-            p.circle_filled(pos2(c.x - s * 0.62, c.y + s * k), s * 0.12, col);
-        },
+        Ic::Sun => {
+            p.circle_filled(c, s * 0.36, col);
+            for i in 0..8 { let a = std::f32::consts::FRAC_PI_4 * i as f32; let v = vec2(a.cos(), a.sin()); p.line_segment([c + v * s * 0.58, c + v * s * 0.86], st); }
+        }
+        Ic::Moon => {
+            // hai cung tròn nối nhau, chia thành dải nhỏ vì hình lõm không tô liền được
+            let (r, q, d) = (s * 0.72, s * 0.6, vec2(s * 0.34, -s * 0.26));
+            let n = 28;
+            let (a0, a1) = (0.32f32, 0.32 + 4.35);
+            let on = |k: usize| { let a = a0 + (a1 - a0) * k as f32 / n as f32; let o = c + vec2(a.cos(), a.sin()) * r; let w = o - (c + d); (o, c + d + w * (q / w.length()).min(1.0)) };
+            for k in 0..n { let ((a, b), (e, f)) = (on(k), on(k + 1)); p.add(Shape::convex_polygon(vec![a, e, f, b], col, Stroke::new(0.4_f32, col))); }
+        }
         Ic::Open | Ic::Save | Ic::Join | Ic::Export => {
             let q = Rect::from_center_size(c, vec2(s * 1.7, s * 1.35));
             p.rect_stroke(q, 1.0, st, StrokeKind::Middle);
@@ -262,6 +270,15 @@ fn menu(a: &mut App, ctx: &egui::Context) {
             let tabs = [(Tab::Edit, t!("Cắt ghép"), t!("Màn hình cắt và ghép video")), (Tab::Timeline, t!("Timeline & tiêu đề"), t!("Làm timeline và tiêu đề YouTube bằng Claude Code"))];
             if let Some(i) = segments(ui, tabs.iter().map(|t| (a.tab == t.0, t.1.to_string(), t.2)).collect(), 13.5, 28.0) { a.tab = tabs[i].0; if a.tab == Tab::Timeline { a.player.pause(); a.tt.reload(); } }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // nút sáng / tối: hình cho biết bấm vào thì sang màu nào
+                let l = a.set.light;
+                let (r, e) = ui.allocate_exact_size(vec2(32.0, 28.0), Sense::click());
+                let tip = if l { t!("Đổi sang nền tối") } else { t!("Đổi sang nền sáng") };
+                let e = e.on_hover_cursor(CursorIcon::PointingHand).tip(if a.set.auto_theme { format!("{tip}\n{}", t!("App tự đổi: sáng từ 6:00, tối từ 18:00")) } else { tip.to_string() });
+                ui.painter().rect(r, 7.0, if e.hovered() { th().hover } else { th().btn }, Stroke::new(1.0_f32, if e.hovered() { th().acc } else { th().line2 }), StrokeKind::Inside);
+                icon(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(17.0)), if l { Ic::Moon } else { Ic::Sun }, th().ink);
+                if e.clicked() { a.set_light(!l, ui.ctx()); }
+                ui.add_space(4.0);
                 let n = match &a.pr.file { Some(f) => file_name(f), None if a.pr.clips.is_empty() => String::new(), None => t!("chưa lưu dự án").into() };
                 ui.label(RichText::new(if a.pr.file.is_some() && a.dirty() { format!("{n} *") } else { n }).small().color(th().dim));
                 use crate::update::St as U;
@@ -276,7 +293,7 @@ fn menu(a: &mut App, ctx: &egui::Context) {
 fn toolbar(a: &mut App, ctx: &egui::Context) {
     SidePanel::right("tools").exact_width(76.0).resizable(false).frame(egui::Frame::new().fill(th().card).inner_margin(Margin::symmetric(5, 10))).show(ctx, |ui| {
         let has = a.pr.clip().is_some();
-        for (i, (ic, t, on, k, tip)) in [(Ic::Open, t!("Mở\nvideo"), true, Act::Open, t!("Mở video thành dự án mới")), (Ic::Chat, t!("Thêm\nchat"), has, Act::AddChat, t!("Đè khung live chat nền trong suốt lên video này")), (Ic::Join, t!("Ghép thêm\nvideo"), has, Act::Join, t!("Nối thêm video vào sau video đang cắt")), (Ic::Save, t!("Lưu\ndự án"), has, Act::Save, t!("Lưu chỗ cắt, chat và cài đặt để mở lại sau")), (Ic::Export, t!("Xuất\nvideo"), has, Act::Export, t!("Chọn chỗ lưu, chất lượng rồi xuất video")), (Ic::Queue, t!("Hàng\nđợi"), true, Act::Queue, t!("Xem tiến độ và thứ tự các video chờ xuất"))].into_iter().enumerate() {
+        for (i, (ic, t, on, k, tip)) in [(Ic::Open, t!("Mở\nvideo"), true, Act::Open, t!("Mở video thành dự án mới")), (Ic::Chat, t!("Thêm\nchat"), has, Act::AddChat, t!("Đè khung live chat nền trong suốt lên video này")), (Ic::Join, t!("Ghép thêm\nvideo"), has, Act::Join, t!("Nối thêm video vào sau video đang cắt")), (Ic::Save, t!("Lưu\ndự án"), has, Act::Save, t!("Lưu chỗ cắt, chat và cài đặt để mở lại sau")), (Ic::Export, t!("Xuất\nvideo"), has, Act::Export, t!("Chọn chỗ lưu, chất lượng rồi xuất video"))].into_iter().enumerate() {
             let (r, resp) = ui.allocate_exact_size(vec2(66.0, 72.0), Sense::click());
             let resp = resp.tip(kt(a, k, tip));
             let main = i == 4 && on;
@@ -284,22 +301,25 @@ fn toolbar(a: &mut App, ctx: &egui::Context) {
             let col = if main { Color32::WHITE } else if on { if th().dark { th().ink } else { th().acc } } else { th().off };
             icon(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.top() + 20.0), Vec2::splat(28.0)), ic, col);
             for (k, l) in t.lines().enumerate() { ui.painter().text(pos2(r.center().x, r.top() + 38.0 + 14.0 * k as f32), Align2::CENTER_TOP, l, FontId::proportional(12.0), if main { Color32::WHITE } else if on { th().ink } else { th().off }); }
-            if resp.clicked() && on { match i { 0 => a.ask_next(Next::Video), 2 => a.pick(Pick::Join), 1 => a.pick(Pick::Chat), 3 => a.save_project(), 4 => a.open_export(), _ => a.show_queue = true } }
+            if resp.clicked() && on { match i { 0 => a.ask_next(Next::Video), 2 => a.pick(Pick::Join), 1 => a.pick(Pick::Chat), 3 => a.save_project(), _ => a.open_export() } }
             ui.add_space(2.0);
         }
         // tiến độ video đang xuất và số video còn chờ
         let (live, bad) = (a.queue_live(), a.q.items.iter().any(|i| i.st == crate::queue::St::Fail));
         let run = a.q.run.as_ref().and_then(|r| a.q.items.iter().find(|i| i.id == r.id)).map(|i| i.prog.p as f32);
-        // cả khung này bấm được, mở hàng đợi
+        // cả khung này bấm được, là chỗ mở hàng đợi; còn hiện chừng nào hàng đợi còn video, kể cả đã xong
+        let done = a.q.items.iter().filter(|i| i.st == crate::queue::St::Done).count();
         let mut l: Vec<(String, FontId, Color32)> = vec![];
         if let Some(p) = run { l.push((format!("{:.0}%", (p * 100.0).floor()), bfont(14.0), th().ink)); if live > 1 { l.push((t!("còn {} video", live - 1), FontId::proportional(12.0), th().dim)); } } else if live > 0 { l.push((t!("{} chờ", live), FontId::proportional(12.5), th().ink)); }
         if bad { l.push((t!("Có lỗi").into(), FontId::proportional(12.0), th().bad)); }
-        if l.is_empty() { return; }
-        let h = 12.0 + 17.0 * l.len() as f32 + if run.is_some() { 11.0 } else { 0.0 };
+        if a.q.items.is_empty() { return; }
+        if l.is_empty() { l.push((if done > 0 { t!("Xong {}", done) } else { t!("Đã dừng").into() }, bfont(12.5), if done > 0 { th().good } else { th().dim })); }
+        let pad = if run.is_some() { 12.0 } else { 20.0 };
+        let h = pad + 17.0 * l.len() as f32 + if run.is_some() { 11.0 } else { 0.0 };
         let (r, e) = ui.allocate_exact_size(vec2(66.0, h), Sense::click());
-        let e = e.on_hover_cursor(CursorIcon::PointingHand).tip(kt(a, Act::Queue, t!("Bấm để mở hàng đợi xuất")));
+        let e = e.on_hover_cursor(CursorIcon::PointingHand).tip(kt(a, Act::Queue, t!("Mở hàng đợi: tiến độ và thứ tự các video xuất")));
         ui.painter().rect(r, 9.0, if e.hovered() { th().hover } else { th().btn }, Stroke::new(1.0_f32, if e.hovered() { th().acc } else { th().line2 }), StrokeKind::Inside);
-        let mut y = r.top() + 7.0;
+        let mut y = r.top() + pad / 2.0 + 1.0;
         if let Some(p) = run {
             let b = Rect::from_min_size(pos2(r.left() + 7.0, y + 1.0), vec2(r.width() - 14.0, 7.0));
             ui.painter().rect_filled(b, 3.5, th().line2);
@@ -830,7 +850,7 @@ fn controls(a: &mut App, ui: &mut Ui) {
     let ok = a.pr.clip().and_then(|c| c.selection()).is_some();
     for (x, t, on, k, tip) in [(x0 + wd[0] / 2.0, t!("Cắt bỏ đoạn chọn"), ok, 0, kt(a, Act::Cut, t!("Bỏ đoạn nằm giữa hai điểm đánh dấu"))), (x0 + wd[0] + gap + wd[1] / 2.0, t!("Chỉ giữ đoạn chọn"), ok, 1, kt(a, Act::Trim, t!("Bỏ mọi thứ ngoài hai điểm đánh dấu"))), (x0 + wd[0] + wd[1] + 2.0 * gap + wd[2] / 2.0, t!("Xuất video"), has, 2, kt(a, Act::Export, t!("Chọn chỗ lưu, chất lượng rồi xuất video")))] {
         let r = Rect::from_center_size(pos2(x, by), vec2(wd[k], 29.0));
-        let b = if k == 2 { Button::new(bold(t).color(Color32::WHITE)).fill(if on { th().acc } else { th().hover }) } else { Button::new(t) };
+        let b = if k == 2 && on { Button::new(bold(t).color(Color32::WHITE)).fill(th().acc) } else { Button::new(t) };
         if ui.add_enabled_ui(on, |ui| ui.put(r, b)).inner.tip(tip).clicked() { match k { 0 => a.cut_selection(), 1 => a.trim_unselected(), _ => a.open_export() } }
     }
     if let Some(w) = a.wave.progress() { if full.right() - x0 - wd[0] - wd[1] - wd[2] - 2.0 * gap > 180.0 { p.text(pos2(full.right() - 4.0, by), Align2::RIGHT_CENTER, t!("Đang đọc sóng âm {}%", format!("{:.0}", w * 100.0)), FontId::proportional(11.0), th().dim); } }

@@ -306,8 +306,9 @@ fn settings(a: &mut App, ctx: &egui::Context) {
         ui.add_space(8.0);
         ui.label(bold(t!("Giao diện")));
         ui.horizontal(|ui| {
-            for (l, t) in [(false, t!("Nền tối")), (true, t!("Nền sáng"))] { if ui.selectable_label(a.set.light == l, t).tip(t!("Đổi màu nền của app")).clicked() { a.set.light = l; crate::theme::set(l); colors(ctx); a.save_settings(); } }
+            for (l, t) in [(false, t!("Nền tối")), (true, t!("Nền sáng"))] { if ui.selectable_label(a.set.light == l, t).tip(t!("Đổi màu nền của app")).clicked() { a.set_light(l, ctx); } }
         });
+        if check(ui, true, &mut a.set.auto_theme, t!("Tự đổi: sáng từ 6:00, tối từ 18:00")).tip(t!("Theo giờ của máy. Bạn vẫn bấm đổi tay được, màu đó giữ tới mốc kế tiếp")).changed() { a.set.theme_slot = 0; a.save_settings(); }
         ui.horizontal(|ui| {
             ui.label(t!("Cỡ chữ và nút"));
             for s in [100, 115, 130, 145] { if ui.selectable_label(a.set.scale == s, format!("{s}%")).tip(t!("Phóng to hoặc thu nhỏ mọi chữ và nút")).clicked() { a.set.scale = s; a.save_settings(); } }

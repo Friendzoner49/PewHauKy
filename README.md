@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" width="128" alt="PewHauKy logo"></p>
+<p align="center"><img src="assets/logo.png" width="109" alt="PewHauKy logo"></p>
 <h1 align="center">PewHauKy</h1>
 <p align="center"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ru.md">Русский</a></p>
 
@@ -26,7 +26,9 @@ PewHauKy is a small Windows app for cutting and joining very long recordings, su
 
 The app is not code-signed, so Windows may show "Windows protected your PC" the first time. It needs 64-bit Windows 10 or 11.
 
-The app picks its language from Windows. You can change it at any time in the **Language** menu. Dark or light colors and the size of text and buttons are in **File > Settings**.
+The app picks its language from Windows. You can change it at any time in the **Language** menu. The size of text and buttons is in **File > Settings**.
+
+The sun or moon button at the top right switches between light and dark. The app also switches by itself, by the clock of your PC: light from 6:00, dark from 18:00. You can turn this off in **File > Settings**.
 
 To update later, press **Help > Check for updates**. The app also reads the list of releases on GitHub at most once every 20 hours when it opens, and sends nothing about you or your videos. You can turn this off in **File > Settings**.
 

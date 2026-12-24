@@ -1,4 +1,4 @@
-PewHauKy 0.4 - cắt ghép talkshow kèm live chat
+PewHauKy 0.4.1 - cắt ghép talkshow kèm live chat
 
 CHẠY APP
 Giải nén rồi mở PewHauKy.exe, không cần cài đặt.
@@ -8,7 +8,9 @@ Bấm "More info" rồi "Run anyway".
 NGÔN NGỮ VÀ NÚT
 Đổi tiếng Việt, tiếng Anh, tiếng Nga trong menu Ngôn ngữ.
 Để chuột vào nút nào thì hiện chức năng và phím tắt của nút đó.
-Nền tối hoặc sáng, cỡ chữ và nút (100% tới 145%) nằm trong Tệp > Cài đặt.
+Nút mặt trời hoặc mặt trăng ở góc trên bên phải đổi nền sáng, tối.
+App tự đổi theo giờ của máy: sáng từ 6:00, tối từ 18:00. Tắt được trong Tệp > Cài đặt.
+Cỡ chữ và nút (100% tới 145%) cũng nằm trong Tệp > Cài đặt.
 
 CẮT
 1. Kéo video vào app, hoặc bấm Mở video.
@@ -30,7 +32,7 @@ Nút Mở video thì mở thành dự án mới, không ghép vào video đang c
 XUẤT VÀ HÀNG ĐỢI
 1. Cắt xong, bấm Xuất video rồi Bắt đầu xuất. Video chạy ở nền.
 2. Bấm Mở video khác để cắt tiếp. Cắt xong lại bấm Xuất video, video đó xếp vào hàng đợi.
-3. Bấm Hàng đợi hoặc ô phần trăm ở cột bên phải (Ctrl+U) để xem tiến độ, đổi thứ tự, dừng hoặc xuất lại.
+3. Bấm ô tiến độ ở cột bên phải, hoặc Ctrl+U, để xem tiến độ, đổi thứ tự, dừng hoặc xuất lại.
 Mỗi video trong hàng đợi giữ nguyên chỗ cắt, chat và cài đặt lúc bạn bấm xuất. Sửa tiếp không ảnh hưởng tới nó.
 Muốn sửa một video đang chờ: bấm Lấy ra để sửa, sửa xong thì xuất lại.
 App xuất lần lượt từng video. Một video lỗi thì các video sau vẫn chạy tiếp.

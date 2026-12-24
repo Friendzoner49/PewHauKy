@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" width="128" alt="Logo PewHauKy"></p>
+<p align="center"><img src="assets/logo.png" width="109" alt="Logo PewHauKy"></p>
 <h1 align="center">PewHauKy</h1>
 <p align="center"><a href="README.md">English</a> · <b>Tiếng Việt</b> · <a href="README.ru.md">Русский</a></p>
 
@@ -26,7 +26,9 @@ PewHauKy là app Windows gọn nhẹ để cắt và ghép các video rất dài
 
 App chưa có chữ ký số nên lần đầu Windows có thể hiện "Windows protected your PC". App cần Windows 10 hoặc 11 bản 64-bit.
 
-App tự chọn ngôn ngữ theo Windows. Đổi lúc nào cũng được trong menu **Ngôn ngữ**. Nền tối hoặc sáng, cỡ chữ và nút nằm trong **Tệp > Cài đặt**.
+App tự chọn ngôn ngữ theo Windows. Đổi lúc nào cũng được trong menu **Ngôn ngữ**. Cỡ chữ và nút nằm trong **Tệp > Cài đặt**.
+
+Nút mặt trời hoặc mặt trăng ở góc trên bên phải đổi nền sáng, tối. App cũng tự đổi theo giờ của máy: sáng từ 6:00, tối từ 18:00. Bạn tắt được việc này trong **Tệp > Cài đặt**.
 
 Muốn cập nhật thì bấm **Trợ giúp > Kiểm tra bản mới**. Khi mở, app cũng đọc danh sách bản phát hành trên GitHub, nhiều nhất 20 giờ một lần, và không gửi gì về bạn hay video của bạn. Bạn tắt được việc này trong **Tệp > Cài đặt**.
 

@@ -69,9 +69,12 @@ def svg():
     p=' '.join(f'{a},{b}' for a,b in bolt)
     o.append(f'<polygon points="{p}" fill="{h(BG)}" stroke="{h(BG)}" stroke-width="{2*gap}" stroke-linejoin="round"/><polygon points="{p}" fill="{h(YE)}"/></g></svg>')
     return '\n'.join(o)+'\n'
-kind=lambda p:'xs' if p<20 else 's' if p<=40 else 'full'
+kind=lambda p:'xs' if p<20 else 's' if p<=36 else 'full'
 sz=[16,20,24,32,40,48,64,128,256]
-ims={p:draw(p,kind(p)) for p in sz}
+# hinh nho hon o vuong 15%, chua vien trong suot quanh logo; so le chon sao cho van nam dung giua
+def fit(p):
+    w=round(p*.85); w+=(p-w)%2; i=draw(w,kind(w)); o=Image.new('RGBA',(p,p),(0,0,0,0)); o.paste(i,((p-w)//2,)*2); return o
+ims={p:fit(p) for p in sz}
 out=sys.argv[1]
 draw(512,'full',4).save(out+'/logo.png'); ims[256].save(out+'/icon.png'); open(out+'/logo.svg','w').write(svg())
 ims[256].save(out+'/icon.ico',sizes=[(p,p) for p in sz],append_images=[ims[p] for p in sz[:-1]])

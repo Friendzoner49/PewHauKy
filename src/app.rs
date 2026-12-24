@@ -26,6 +26,10 @@ pub struct Settings {
     pub lang: String,
     /// nền sáng thay cho nền tối
     pub light: bool,
+    /// tự đổi sáng lúc 6 giờ, tối lúc 18 giờ
+    pub auto_theme: bool,
+    /// buổi đã đổi màu gần nhất, để màu bấm tay được giữ tới mốc 6 giờ kế tiếp
+    pub theme_slot: i64,
     /// cỡ chữ và nút, phần trăm so với bản 0.3
     pub scale: u32,
     /// tự xem có bản mới lúc mở app
@@ -46,7 +50,7 @@ pub struct Settings {
     pub keys: BTreeMap<String, String>,
 }
 impl Default for Settings {
-    fn default() -> Self { Settings { lang: String::new(), light: false, scale: 115, check_update: true, volume: 0.8, muted: false, ffmpeg: String::new(), tt_dir: String::new(), chat_dirs: vec![], video_dir: None, out_dir: None, step: 0, skip_cuts: true, recent: vec![], places: BTreeMap::new(), keys: BTreeMap::new() } }
+    fn default() -> Self { Settings { lang: String::new(), light: false, auto_theme: true, theme_slot: 0, scale: 115, check_update: true, volume: 0.8, muted: false, ffmpeg: String::new(), tt_dir: String::new(), chat_dirs: vec![], video_dir: None, out_dir: None, step: 0, skip_cuts: true, recent: vec![], places: BTreeMap::new(), keys: BTreeMap::new() } }
 }
 impl Settings {
     /// đọc cài đặt và bật đúng ngôn ngữ; cài đặt của bản cũ (chưa có mục ngôn ngữ) là tiếng Việt
@@ -56,9 +60,18 @@ impl Settings {
         let mut s = old.unwrap_or_default();
         if s.lang.is_empty() { s.lang = if had { "vi" } else { crate::lang::guess() }.into(); }
         crate::lang::set(&s.lang);
+        s.follow_clock();
         crate::theme::set(s.light);
         s.scale = s.scale.clamp(100, 150);
         s
+    }
+    /// qua mốc 6 giờ thì đổi màu theo buổi; trả về true khi vừa sang buổi mới
+    pub fn follow_clock(&mut self) -> bool {
+        let n = crate::theme::slot();
+        if !self.auto_theme || n == self.theme_slot { return false; }
+        self.theme_slot = n;
+        self.light = crate::theme::day(n);
+        true
     }
 }
 /// Chỗ đặt chat: mép trái, mép trên và dưới, bề ngang (tỉ lệ khung hình), độ đậm
@@ -196,6 +209,15 @@ impl App {
     pub fn say(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())); self.ctx.request_repaint(); }
     pub fn alert(&mut self, t: impl Into<String>, s: impl Into<String>) { let (t, s) = (t.into(), s.into()); log(&format!("Message shown: {t}. {s}")); self.msg = Some((t, s)); }
     pub fn save_settings(&self) { let _ = save_atomic(&data_dir().join("cai-dat.json"), &serde_json::to_string_pretty(&self.set).unwrap()); }
+    /// đổi nền sáng hoặc tối, giữ tới mốc 6 giờ kế tiếp
+    pub fn set_light(&mut self, light: bool, ctx: &egui::Context) {
+        self.set.light = light;
+        self.set.theme_slot = crate::theme::slot();
+        crate::theme::set(light);
+        crate::view::colors(ctx);
+        ctx.request_repaint();
+        self.save_settings();
+    }
     pub fn check_update(&self, quiet: bool) { let c = self.ctx.clone(); crate::update::check(quiet, move || c.request_repaint()); }
     /// Tiến độ trên icon ở thanh taskbar và trên tiêu đề cửa sổ.
     fn show_progress(&mut self, ctx: &egui::Context) {
@@ -786,6 +808,8 @@ impl eframe::App for App {
         let z = (self.set.scale as f32 / 100.0).min(fit).max(0.8);
         if px.x > 50.0 && (z - ctx.zoom_factor()).abs() > 0.004 { ctx.set_zoom_factor(z); }
         self.frame_no += 1;
+        if self.set.follow_clock() { self.set_light(self.set.light, ctx); }
+        if self.set.auto_theme { ctx.request_repaint_after(std::time::Duration::from_secs(20)); }
         self.events();
         let drop: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if !drop.is_empty() {

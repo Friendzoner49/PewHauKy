@@ -1,6 +1,6 @@
 [package]
 name = "pewhauky"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 description = "Cut and join very long talk shows, with a transparent live chat on top"
 license = "GPL-3.0-or-later"
