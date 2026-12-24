@@ -16,6 +16,8 @@
 
 PewHauKy is a small Windows app for cutting and joining very long recordings, such as 7 to 12 hour talk shows and streams. It can also place a transparent live chat video on top of the picture. The interface is in English, Vietnamese and Russian.
 
+PewHauKy is a remake of VideoReDo, written from scratch in Rust. It keeps the familiar VideoReDo way of working: mark, cut, join, and copy the parts that do not need encoding again. On top of that it adds live chat over the video, an export queue and encoding on the graphics card. This is an independent project. It uses no VideoReDo source code and is not affiliated with the makers of VideoReDo.
+
 ![Main window](docs/main-en.png)
 
 ## What it does

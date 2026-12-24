@@ -16,6 +16,8 @@
 
 PewHauKy là app Windows gọn nhẹ để cắt và ghép các video rất dài, như talkshow hay buổi phát trực tiếp 7 đến 12 tiếng. App còn đè được khung live chat nền trong suốt lên hình. Giao diện có tiếng Việt, tiếng Anh và tiếng Nga.
 
+PewHauKy là bản remake VideoReDo, viết lại từ đầu bằng Rust. App giữ cách làm quen thuộc của VideoReDo: đánh dấu, cắt, ghép và chép nguyên những đoạn không cần mã hóa lại. Thêm vào đó là live chat đè lên video, hàng đợi xuất và mã hóa bằng card đồ họa. Đây là dự án độc lập, không dùng mã nguồn của VideoReDo và không liên kết với hãng làm ra VideoReDo.
+
 ![Màn hình chính](docs/main-vi.png)
 
 ## App làm được gì
