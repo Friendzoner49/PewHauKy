@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.32 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.2.33 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -494,3 +494,16 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Dấu Xong, Bỏ qua, gắn tay vẫn ở ngày bạn đã bấm. Video đã hẹn giờ trên kênh của bạn không đổi.
    - yt-dlp báo "giới hạn độ tuổi" không còn bị coi là video đã bị xoá.
    - Chưa nối YouTube thì nút vẫn dùng yt-dlp như cũ (cần bật VPN), và video 18+ vẫn chưa đọc được.
+
+34. BẢN 0.2.33: THẺ CẦN TẢI TRÊN WEB THEO ĐÚNG Ô "CẦN VPN"
+   - Thẻ Cần tải trên web chỉ có video đang hiện "Cần VPN" trong app, xét từng video. Một mục có nhiều video
+     (ví dụ tập có link thứ hai, hoặc buổi có hai stream) thì chỉ video bạn để "Cần VPN" được liệt kê.
+   - Trước đây app chỉ xét link đầu tiên của mỗi mục, nên bấm "Cần VPN" ở link thứ hai không có tác dụng, và
+     mục lên web thì kèm cả link không cần VPN. Giờ bấm ở link nào cũng được.
+   - Mục bạn đánh dấu trước ở xa trong Cần làm cũng lên web, theo thứ tự ngày đăng dự kiến, kể cả mục chưa có
+     ngày đăng trên lịch. Bấm "Không cần VPN", Xong hoặc Bỏ qua thì mục rời web.
+   - Bấm trong lúc app đang đồng bộ với web thì thay đổi được đẩy lên ngay khi lần đồng bộ đó xong, không phải
+     chờ lần sau.
+   - Quét lại trong lúc app đang đọc YouTube (ví dụ lần đọc lúc mở app) thì chờ lần đọc đó xong, không còn báo
+     "Chưa làm được: lịch YouTube (Đang đọc YouTube, chờ chút.)".
+   - Trang web không đổi, không cần tải lên lại.

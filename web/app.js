@@ -901,7 +901,7 @@ async function needDrop(dragKeys, kind, targetKey, after) {
   render();
   const pos = next.indexOf(moving[0]) + 1;
   toast(`${moving.length > 1 ? `Đã chuyển ${moving.length} video` : "Đã chuyển"} lên vị trí ${pos} trong ${kind === "non" ? NON : "Talkshow"}. Lịch đăng xếp lại theo thứ tự mới.`, 3500);
-  if (!WEB.busy) webPushSoon();
+  webPushSoon();
 }
 const DRAG = { keys: null, kind: "", over: null };
 document.addEventListener("dragstart", (ev) => {
@@ -948,9 +948,9 @@ function renderNeed() {
   if (dc) html += `<div class="small muted note-after">Người tải trên web: ${dc}</div>`;
   if (webOn()) {
     const unk = vpnUnknownIds().length;
-    const nd = (() => { let n = 0; for (const r of planRows(300)) { if (n >= 80) break; if (dlNeedsHelper(r.g)) n++; } return n; })();
+    const nd = dlPlan().length;
     const ne = vpnErrList().length;
-    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video chắc chắn cần VPN: ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa kiểm tra, đang tính là không cần VPN: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
+    html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video bạn để "Cần VPN": ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa kiểm tra, đang tính là không cần VPN: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
     if (ne && UI.vpnErrs) html += vpnErrHtml();
   }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
@@ -1215,12 +1215,13 @@ function webSnapshot() {
   const dl = [];
   const gbh = M.cfg.gbPerHour || 2;
   const dlRow = (g, t, name, key, postOn) => {
-    const links = webLinks(g);
+    let links = dlLinks(g);
+    // chỉ còn link dự phòng được đánh dấu: với người tải, đó là bản chính
+    if (!links.some((l) => !l.alt)) links = links.map((l, i) => ({ ...l, alt: i > 0 }));
     const main = links.filter((l) => !l.alt);
     return { key, t, name, title: gTitle(g) || (links[0] && links[0].label) || "", date: g.date || "", postOn, links, gb: Math.round(main.reduce((a, l) => a + (l.min / 60) * gbh, 0) * 10) / 10 };
   };
-  // chỉ gửi video chắc chắn cần VPN (tối đa 80 mục, xét trong 300 mục sắp tới); còn lại bạn tự tải hoặc kiểm tra sau
-  for (const r of planRows(300)) { if (dl.length >= 80) break; if (dlNeedsHelper(r.g)) dl.push(dlRow(r.g, r.t, r.name, r.key, r.postOn)); }
+  for (const r of dlPlan()) dl.push(dlRow(r.g, r.t, r.name, r.key, r.postOn));
   WEB.keys = keys;
   // 0.2.30: bỏ ba ô Thumbnail, Tiêu đề, Timeline. Trang web cũ (trước bản 8) vẫn vẽ ba ô,
   // nên vẫn gửi dấu đã lưu cho trang cũ để trang không hiện "Chưa" ở mọi video cho tới khi bạn tải mã mới lên.
@@ -1231,9 +1232,24 @@ function webSnapshot() {
   // trang web bản cũ (trước bản 7) lưu nguyên lịch công khai, nên chỉ gửi link Drive khi trang đã lên bản 7
   return { v: 1, dl, drive: ((ST.web || {}).remoteVersion || 0) >= 7 ? M.cfg.driveUrl || "" : "", at: Math.floor(Date.now() / 1000), app: ST.appVersion || "", yt: ytOn(), lastTaken: C.lastTaken, counts: { non: M.needNon || 0, talk: M.needTalk || 0 }, days, need, prog };
 }
-// Một mục cần người tải ở Việt Nam khi có bản chính (không phải dự phòng) chắc chắn cần VPN.
+// 0.2.33: thẻ Cần tải trên web chỉ có video đang hiện "Cần VPN" trong app, xét từng video (kể cả link thứ hai
+// của một tập). Mục có ít nhất một video như vậy thì lên web, và chỉ các video đó được liệt kê.
+const dlLinks = (g) => webLinks(g).filter((l) => vpnOf(l.id) === "need");
 function dlNeedsHelper(g) {
-  return webLinks(g).some((l) => !l.alt && vpnOf(l.id) === "need");
+  return dlLinks(g).length > 0;
+}
+// Các mục lên thẻ Cần tải: trước hết theo ngày đăng dự kiến, rồi các mục còn lại trong Cần làm có video "Cần VPN".
+function dlPlan() {
+  const out = [], seen = new Set();
+  for (const r of planRows(300)) { if (out.length >= 120) break; if (!seen.has(r.key) && dlNeedsHelper(r.g)) { seen.add(r.key); out.push(r); } }
+  for (const x of M.need || []) {
+    if (out.length >= 120) break;
+    const g = x.kind === "non" ? x.it.g : x.g, key = x.kind === "non" ? x.it.key : x.g.date;
+    if (seen.has(key) || !dlNeedsHelper(g)) continue;
+    seen.add(key);
+    out.push({ g, t: x.kind === "non" ? "non" : "talk", name: x.kind === "non" ? "Non-Talkshow" : "Talkshow", key, postOn: (M.postOn && M.postOn.get(key)) || "" });
+  }
+  return out;
 }
 // Video của các mục sắp tải mà chưa rõ có cần VPN không (bản chính).
 function vpnUnknownIds() {
@@ -1245,7 +1261,7 @@ async function vpnSave(map) {
   ST.vpn = { ...(ST.vpn || {}) };
   for (const [k, v] of Object.entries(map)) { if (v) ST.vpn[k] = v; else delete ST.vpn[k]; }
   await api("/api/save", { vpn: map });
-  if (!WEB.busy) webPushSoon();
+  webPushSoon();
 }
 // Kiểm tra khi đã TẮT VPN: đọc thông tin (không tải) video mốc kiểm tra VPN và các video chưa rõ. Video mốc bị chặn
 // nghĩa là VPN đang tắt, nên video nào đọc được là không cần VPN, video bị chặn vùng là cần VPN.
@@ -1354,7 +1370,9 @@ function dueChip(key) {
 const OK_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Lấy thay đổi làm từ xa về, ghi vào app, rồi đẩy lịch mới lên trang.
 async function webSync(pull = true, force = false) {
-  if (!webOn() || WEB.busy) return;
+  if (!webOn()) return;
+  // đang đồng bộ: ghi nhớ để đẩy lại ngay khi xong, không bỏ mất thay đổi vừa bấm
+  if (WEB.busy) { WEB.again = true; return; }
   WEB.busy = true;
   try {
     let applied = 0;
@@ -1391,6 +1409,7 @@ async function webSync(pull = true, force = false) {
     try { ST.web = (await api("/api/state")).web; } catch {}
   } finally {
     WEB.busy = false;
+    if (WEB.again) { WEB.again = false; webPushSoon(); }
     if (!$("#settings").classList.contains("hidden")) renderSettings();
   }
 }
@@ -1601,7 +1620,7 @@ async function saveMark(key, s, extra) {
   const val = s ? { s, ...(extra || {}) } : null;
   if (val) ST.marks[key] = val; else delete ST.marks[key];
   await api("/api/save", { marks: { [key]: val } });
-  if (!WEB.busy) webPushSoon();
+  webPushSoon();
 }
 
 async function saveSettings(p) {
@@ -1773,7 +1792,7 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "spMore") { UI.spLimit += 20; renderSpecial(); }
 
-  else if (a === "orderReset") { if (confirm("Bỏ thứ tự bạn đã kéo thả, quay về thứ tự gốc?")) { await saveSettings({ order: null }); render(); if (!WEB.busy) webPushSoon(); toast("Đã về thứ tự gốc."); } }
+  else if (a === "orderReset") { if (confirm("Bỏ thứ tự bạn đã kéo thả, quay về thứ tự gốc?")) { await saveSettings({ order: null }); render(); webPushSoon(); toast("Đã về thứ tự gốc."); } }
   else if (a === "needMore") { UI.needLimit += 20; renderNeed(); }
   else if (a === "webFolder") { try { const r = await api("/api/web/folder", {}); toast(ST.dialogs ? "Đã mở thư mục cloudflare-pages. Kéo thả cả thư mục này lên Cloudflare Pages." : "Thư mục: " + r.path, 6000); } catch (e) { toast(e.message, 6000); } }
   else if (a === "webSet") {

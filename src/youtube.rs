@@ -322,6 +322,27 @@ pub fn sync() -> Result<Value, String> {
     sync_locked()
 }
 
+/// Như sync(), nhưng nếu đang có một lần đọc khác (ví dụ lần đọc lúc mở app) thì chờ lần đó xong và trả kết quả
+/// của nó, thay vì báo "đang đọc" là lỗi. Chờ tối đa 4 phút.
+pub fn sync_or_wait() -> Result<Value, String> {
+    match sync() {
+        Err(e) if *SYNCING.lock().unwrap() => {
+            for _ in 0..240 {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if !*SYNCING.lock().unwrap() {
+                    let st = status();
+                    return match st["lastErr"].as_str() {
+                        Some(err) => Err(err.to_string()),
+                        None => Ok(st),
+                    };
+                }
+            }
+            Err(e)
+        }
+        r => r,
+    }
+}
+
 /// Phần chạy khi đã giữ cờ SYNCING (cờ được bật trước, để giao diện không lỡ trạng thái "đang đọc").
 fn sync_locked() -> Result<Value, String> {
     let mut v = load();

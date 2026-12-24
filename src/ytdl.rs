@@ -628,7 +628,7 @@ pub fn rescan(b: &Value) -> Result<(), String> {
         if yt {
             let (ok, miss) = (ok.clone(), miss.clone());
             hs.push(std::thread::spawn(move || {
-                match crate::youtube::sync() {
+                match crate::youtube::sync_or_wait() {
                     Ok(s) => ok.lock().unwrap().push(format!("YouTube {} video hẹn giờ", s["scheduled"].as_u64().unwrap_or(0))),
                     Err(e) => miss.lock().unwrap().push(format!("lịch YouTube ({})", e.chars().take(120).collect::<String>())),
                 }
