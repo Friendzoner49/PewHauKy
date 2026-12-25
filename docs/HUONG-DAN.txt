@@ -541,6 +541,13 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Mỗi lần ghép có mức chắc. Chắc: clip ghi đúng ngày phát thật (giờ Việt Nam), hoặc dài bằng buổi live.
      Chưa chắc: buổi live chỉ có ngày ước tính, hoặc clip ghi ngày lệch. Buổi chưa chắc vẫn tạm tính là đã có
      clip, có nhãn "chưa chắc" và lý do; dưới mục Cần làm có link "Xem và xác nhận" liệt kê các buổi đó.
+   - So phụ đề: với mỗi lần ghép chưa chắc và mỗi clip chưa gắn buổi nào, app lấy phụ đề tự động của clip qua
+     YouTube (cần "Nối lại YouTube" như ở mục 35) và phụ đề tự động của các buổi live trong 2 ngày quanh ngày clip
+     bằng yt-dlp (không tải video), rồi so từng cụm 4 chữ. Phụ đề clip trùng từ 30% trở lên với một buổi, và gấp
+     2,5 lần buổi đứng sau, thì app gắn chắc clip vào buổi đó, ghi "phụ đề clip trùng …%". Không đọc được phụ đề
+     thì buổi vẫn "chưa chắc", lý do ghi rõ: buổi live 18+ (yt-dlp cần đăng nhập), bị chặn vùng (cần bật VPN),
+     không có phụ đề tiếng Việt, hoặc clip chưa có phụ đề tự động. App chạy việc này ngầm, 10 phút một lần, mỗi
+     ngày lấy phụ đề tối đa 15 clip (mỗi clip tốn khoảng 250 đơn vị hạn mức YouTube); phụ đề đã lấy được lưu lại.
    - Bấm "Đúng" là gắn tay (giống "Clip này của buổi này"). Bấm "Không phải" thì app không ghép clip đó vào buổi
      đó nữa; buổi không còn clip nào thì về Cần làm. Dấu Xong, Bỏ qua và gắn tay của bạn giữ nguyên.
    Tự tải stream cũ (cần ChatOverlay 1.3.3 trở lên trên cùng máy):

@@ -72,6 +72,36 @@ fn base_cmd(exe: &std::path::Path) -> std::process::Command {
     c
 }
 
+/// 0.3.1: tải phụ đề (tự động hoặc có sẵn, tiếng Việt) của một buổi live vào thư mục `dir`, không tải video.
+/// Trả về đường dẫn tệp .vtt, hoặc lỗi đã phân loại ("age", "region", "none", "net"…) kèm câu yt-dlp báo.
+pub fn stream_subs(id: &str, dir: &std::path::Path) -> Result<std::path::PathBuf, (String, String)> {
+    if !valid_id(id) {
+        return Err(("error".into(), "mã video sai".into()));
+    }
+    let exe = ytdlp().map_err(|e| ("noytdlp".to_string(), e))?;
+    std::fs::create_dir_all(dir).map_err(|e| ("error".to_string(), e.to_string()))?;
+    let mut c = base_cmd(&exe);
+    c.args(["--no-playlist", "--write-auto-subs", "--write-subs", "--sub-langs", "vi,vi-orig,vi-VN", "--sub-format", "vtt", "-o"])
+        .arg(dir.join("%(id)s.%(ext)s"))
+        .arg(format!("https://www.youtube.com/watch?v={id}"));
+    let out = c.output().map_err(|e| ("error".to_string(), format!("Không chạy được yt-dlp: {e}")))?;
+    let found = std::fs::read_dir(dir).ok().and_then(|rd| {
+        rd.flatten().map(|e| e.path()).find(|p| {
+            let n = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            n.starts_with(id) && n.ends_with(".vtt")
+        })
+    });
+    if let Some(p) = found {
+        return Ok(p);
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    let line = err.lines().filter(|l| l.starts_with("ERROR")).last().unwrap_or("").chars().take(200).collect::<String>();
+    if line.is_empty() {
+        return Err(("none".into(), "buổi live không có phụ đề tiếng Việt".into()));
+    }
+    Err((classify(&line).to_string(), line))
+}
+
 fn start_job(kind: &str, total: usize) -> Result<(), String> {
     let mut g = JOB.lock().unwrap();
     if g.as_ref().map(|j| j.state == "running").unwrap_or(false) {

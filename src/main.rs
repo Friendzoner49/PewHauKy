@@ -4,6 +4,7 @@
 
 mod captions;
 mod auto;
+mod capm;
 mod disk;
 mod link;
 mod publish;

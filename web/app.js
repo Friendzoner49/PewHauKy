@@ -260,6 +260,17 @@ function build() {
         if (pin.date && pin.date !== g.date) { g.nightOf = pin.date; g.fuzzy = Math.abs(dayN(pin.date) - dayN(g.date)); }
       }
     }
+    // 0.3.1: phụ đề của clip trùng rõ với phụ đề một buổi live thì gắn chắc (như bạn gắn tay, nhưng do app)
+    const byStream = new Map();
+    for (const g of groups) for (const st of g.streams) byStream.set(st.id, g);
+    for (const c of clips) {
+      const r = capVerdict(c.id);
+      if (!r || !r.best || used.has(c.id)) continue;
+      const g = byStream.get(r.best);
+      if (!g || g.clips.length || ((marks["noclip:" + g.date] || {}).ids || []).includes(c.id)) continue;
+      g.clips = [c]; g.capMatch = r; used.add(c.id);
+      if (c.date && c.date !== g.date) { g.nightOf = c.date; g.fuzzy = Math.abs(dayN(c.date) - dayN(g.date)); }
+    }
     const kindOf = (g) => {
       const sp = g.streams.filter((x) => spType(x.title)).length;
       return !g.streams.length ? "talk" : sp === g.streams.length ? "sp" : sp ? "any" : "talk";
@@ -268,7 +279,7 @@ function build() {
     const noClip = (d) => new Set(((marks["noclip:" + d] || {}).ids) || []);
     const pairs = [];
     for (const g of groups) {
-      if (g.clips.length) { g.conf = "sure"; continue; }
+      if (g.clips.length) { g.conf = "sure"; if (g.capMatch) g.why = `phụ đề clip trùng ${Math.round(g.capMatch.score * 100)}% với buổi live`; continue; }
       const nc = noClip(g.date);
       const kind = kindOf(g);
       const approx = g.streams.some((x) => x.approx);
@@ -319,6 +330,7 @@ function build() {
         p.g.why = p.approx ? `buổi live chỉ có ngày ước tính${p.dd ? `, clip ghi ngày lệch ${p.dd} ngày` : ""}` : `clip ghi ngày ${fmtDate(p.c.date)}, lệch ${p.dd} ngày so với buổi live`;
       }
       if (p.spTalk) { p.g.conf = "maybe"; p.g.why = (p.g.why ? p.g.why + "; " : "") + "buổi này là IRL hoặc bán hàng mà clip là Talkshow"; }
+      if (p.g.conf === "maybe") { const cw = capWhy(p.c.id); if (cw) p.g.why += "; " + cw; }
     }
     // ngày có hai clip trở lên (ví dụ hai buổi live cùng ngày gộp làm hai clip): clip còn lại cùng ngày, hợp loại, gắn thêm
     for (const g of groups) {
@@ -1106,6 +1118,47 @@ function rowHtml(g, chip) {
     <div class="qx">${files}${status}${st === "todo" && !g.isAnchor && !g.after ? `<a class="setanchor small" data-act="setAnchorDate" data-d="${g.date}" title="Bắt đầu hàng đợi từ ngày này">Đặt làm mốc</a>` : ""}</div>
     ${near ? `<div class="qn">${near}</div>` : ""}
   </div>`;
+}
+
+// ---------- 0.3.1: so phụ đề cho các lần ghép chưa chắc ----------
+// Kết quả do app tính ở máy (store capm): điểm là tỉ lệ cụm 4 chữ của clip có trong phụ đề buổi live.
+// Chắc khi buổi cao nhất từ 30% trở lên và gấp 2,5 lần buổi thứ hai.
+function capVerdict(id) {
+  const r = (ST.capm || {})[id];
+  if (!r || r.err) return null;
+  const sc = Object.entries(r.scores || {}).filter(([, v]) => v >= 0).sort((a, b) => b[1] - a[1]);
+  if (!sc.length) return null;
+  const [best, s1] = sc[0], s2 = sc[1] ? sc[1][1] : 0;
+  return s1 >= 0.3 && s1 >= 2.5 * s2 ? { best, score: s1 } : { best: null, score: s1 };
+}
+function capWhy(id) {
+  const r = (ST.capm || {})[id];
+  if (!r) return "";
+  if (r.err) return "phụ đề: " + r.err;
+  const v = capVerdict(id), errs = Object.values(r.errs || {});
+  if (v && v.score >= 0) return `phụ đề không trùng rõ buổi nào (cao nhất ${Math.round(v.score * 100)}%)` + (errs.length ? `; ${errs.length} buổi không đọc được phụ đề: ${errs[0]}` : "");
+  return errs.length ? `không đọc được phụ đề buổi live: ${errs[0]}` : "";
+}
+const CAPM = { at: 0, timer: 0 };
+// gửi các clip ghép chưa chắc (và clip chưa gắn buổi nào) cho app so phụ đề, tối đa 10 phút một lần
+async function capmKick() {
+  if (!(ST.youtube || {}).connected || Date.now() - CAPM.at < 600000) return;
+  const day = Math.floor(Date.now() / 86400000), C = ST.capm || {};
+  const fresh = (id) => { const r = C[id]; return r && (!r.err || Math.floor(r.at / 86400) === day) && Date.now() / 1000 - r.at < 14 * 86400; };
+  const items = [], seen = new Set();
+  const add = (c) => { if (!c || !c.date || seen.has(c.id) || fresh(c.id)) return; const lives = liveNear(c.date, 2).map((x) => x.id).slice(0, 12); if (lives.length) { seen.add(c.id); items.push({ clip: c.id, lives }); } };
+  for (const g of [...M.list, ...M.afterList]) if (g.state === "clip" && g.conf === "maybe" && !g.pinned) add(g.clips[0]);
+  for (const g of [...M.list, ...M.afterList]) if (g.state === "todo") for (const n of g.near || []) if (!n.by) add(n.c);
+  if (!items.length) return;
+  CAPM.at = Date.now();
+  try { await api("/api/capm/run", { items: items.slice(0, 40) }); } catch { return; }
+  clearInterval(CAPM.timer);
+  CAPM.timer = setInterval(async () => {
+    try {
+      const s = await api("/api/capm/status", {});
+      if (!s.running) { clearInterval(CAPM.timer); ST = await api("/api/state"); render(); }
+    } catch {}
+  }, 15000);
 }
 
 // ---------- 0.2.34: tự tải stream cũ qua ChatOverlay ----------
@@ -2262,6 +2315,7 @@ window.addEventListener("focus", () => {
     setTimeout(() => webSync(), 1500);
     pubPoll(); setInterval(pubPoll, 2000);
     setTimeout(autoPoll, 2000); // 0.2.34: tiến độ tự tải
+    setTimeout(capmKick, 20000); setInterval(capmKick, 600000); // 0.3.1: so phụ đề
     // 0.2.23: kiểm tra bản mới trên GitHub (mỗi ngày tối đa một lần, app tự nhớ lần kiểm tra trước)
     setTimeout(async () => { await updCheck(false, true); if ((UPD.st || {}).state && UPD.st.state !== "idle" && UPD.st.state !== "error") updPoll(); else updAuto(); }, 4000);
     // Gần thời gian thực: khi app đang chạy, kéo thay đổi từ web và đẩy lịch nếu lịch đổi, nhịp theo webGap()
