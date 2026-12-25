@@ -18,7 +18,7 @@ mod win {
     use std::sync::Mutex;
     use tao::dpi::LogicalSize;
     use tao::event::{Event, WindowEvent};
-    use tao::event_loop::{ControlFlow, EventLoop};
+    use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
     use tao::platform::windows::{IconExtWindows, WindowExtWindows};
     use tao::window::{Icon, WindowBuilder};
     use wry::{WebContext, WebViewBuilder};
@@ -28,6 +28,14 @@ mod win {
 
     static HWND: AtomicIsize = AtomicIsize::new(0);
     static DIALOG_LOCK: Mutex<()> = Mutex::new(());
+    static PROXY: Mutex<Option<EventLoopProxy<()>>> = Mutex::new(None);
+
+    /// Đưa cửa sổ Tracker lên trước (PewHauKy vừa gửi một đề xuất).
+    pub fn bring_front() {
+        if let Some(p) = PROXY.lock().unwrap().as_ref() {
+            let _ = p.send_event(());
+        }
+    }
 
     struct Parent(isize);
     impl HasWindowHandle for Parent {
@@ -77,7 +85,8 @@ mod win {
     }
 
     pub fn run(url: &str) {
-        let event_loop = EventLoop::new();
+        let event_loop: EventLoop<()> = EventLoopBuilder::with_user_event().build();
+        *PROXY.lock().unwrap() = Some(event_loop.create_proxy());
         let window = match WindowBuilder::new()
             .with_title("PewPew Tracker")
             .with_inner_size(LogicalSize::new(1360.0, 900.0))
@@ -134,6 +143,10 @@ mod win {
         event_loop.run(move |event, _, cf| {
             *cf = ControlFlow::Wait;
             let _keep = (&ctx, &window, &_webview);
+            if let Event::UserEvent(()) = event {
+                window.set_minimized(false);
+                window.set_focus();
+            }
             if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
                 crate::shutdown();
                 *cf = ControlFlow::Exit;
@@ -163,6 +176,9 @@ mod other {
         println!("open {u}");
     }
     pub fn reveal(_p: &str) {}
+    pub fn bring_front() {
+        println!("bring_front");
+    }
     pub fn run(url: &str) {
         println!("PewPew Tracker đang chạy: {url}");
         loop {

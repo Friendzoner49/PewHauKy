@@ -1,6 +1,6 @@
 //! Máy chủ HTTP nội bộ (chỉ 127.0.0.1) phục vụ giao diện và các lệnh.
 
-use crate::{config, disk, store, ui, update, web, youtube, ytdl};
+use crate::{config, disk, link, publish, store, ui, update, web, youtube, ytdl};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::net::SocketAddr;
@@ -79,6 +79,17 @@ fn handle(mut req: Request) {
         }
         _ => {}
     }
+    // Cổng nối với PewHauKy: mã riêng, chỉ gửi đề xuất và hỏi phụ đề, không sửa được YouTube.
+    if path.starts_with("/link/") {
+        if !link::allowed(&req) {
+            return text(req, 403, "text/plain", "forbidden");
+        }
+        let b = body_json(&mut req);
+        return match link::handle(&path, &b) {
+            Some(r) => send_res(req, r),
+            None => text(req, 404, "text/plain", "not found"),
+        };
+    }
     // Mọi lệnh khác cần mã bí mật để trang web lạ không gọi được.
     if !token_ok(&req, &url) {
         return text(req, 403, "text/plain", "forbidden");
@@ -144,6 +155,11 @@ fn handle(mut req: Request) {
         "/api/yt/connect" => youtube::connect(*PORT.get().unwrap_or(&0)),
         "/api/yt/sync" => youtube::sync(),
         "/api/yt/disconnect" => youtube::disconnect(),
+        "/api/pub/list" => Ok(publish::list()),
+        "/api/pub/preview" => publish::preview(&b),
+        "/api/pub/apply" => publish::apply(&b),
+        "/api/pub/check" => publish::check(&b),
+        "/api/pub/drop" => Ok(json!({"ok": publish::withdraw(b["ref"].as_str().unwrap_or(""), "rejected")})),
         "/api/reveal" => {
             ui::reveal(b["path"].as_str().unwrap_or(""));
             Ok(json!({"ok": true}))

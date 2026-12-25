@@ -1800,7 +1800,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pewpew-tracker"
-version = "0.2.33"
+version = "0.3.0"
 dependencies = [
  "raw-window-handle",
  "rfd",
@@ -1809,6 +1809,7 @@ dependencies = [
  "sha2",
  "tao",
  "tiny_http",
+ "windows-sys 0.61.2",
  "winresource",
  "wry",
 ]

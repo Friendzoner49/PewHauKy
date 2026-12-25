@@ -54,6 +54,46 @@ pub fn data_dir() -> PathBuf {
     base
 }
 
+/// Ghi qua tệp tạm rồi đổi tên, để mất điện giữa chừng không hỏng tệp cũ.
+pub fn write_atomic(p: &Path, data: &[u8]) -> std::io::Result<()> {
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, p)
+}
+
+/// Mã hoá bằng DPAPI của Windows (chỉ tài khoản Windows này trên máy này mở được). Ngoài Windows trả None.
+#[cfg(windows)]
+fn dpapi(data: &[u8], seal: bool) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
+    let i = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
+    let mut o = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    unsafe {
+        let ok = if seal {
+            CryptProtectData(&i, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut o)
+        } else {
+            CryptUnprotectData(&i, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut o)
+        };
+        if ok == 0 || o.pbData.is_null() {
+            return None;
+        }
+        let v = std::slice::from_raw_parts(o.pbData, o.cbData as usize).to_vec();
+        LocalFree(o.pbData as _);
+        Some(v)
+    }
+}
+#[cfg(not(windows))]
+fn dpapi(_: &[u8], _: bool) -> Option<Vec<u8>> {
+    None
+}
+pub fn protect(s: &str) -> Option<String> {
+    Some(dpapi(s.as_bytes(), true)?.iter().map(|b| format!("{b:02x}")).collect())
+}
+pub fn unprotect(s: &str) -> Option<String> {
+    let b: Option<Vec<u8>> = (0..s.len() / 2).map(|i| s.get(i * 2..i * 2 + 2).and_then(|x| u8::from_str_radix(x, 16).ok())).collect();
+    String::from_utf8(dpapi(&b?, false)?).ok()
+}
+
 /// Tìm yt-dlp: đường dẫn người dùng chọn, cạnh exe, thư mục yt-dlp cạnh exe, rồi PATH.
 pub fn find_ytdlp(user_path: Option<&str>) -> Option<PathBuf> {
     if let Some(p) = user_path.filter(|s| !s.is_empty()).map(PathBuf::from) {
@@ -83,4 +123,22 @@ pub fn command(program: &Path) -> Command {
         c.creation_flags(CREATE_NO_WINDOW);
     }
     c
+}
+
+#[cfg(test)]
+mod tests {
+    /// mã đăng nhập mã hoá rồi mở lại đúng (DPAPI chỉ có trên Windows)
+    #[test]
+    fn ma_hoa() {
+        let s = "1//0g-Thử_mã.đăng nhập";
+        match super::protect(s) {
+            Some(x) => {
+                assert!(cfg!(windows) && !x.contains("0g"));
+                assert_eq!(super::unprotect(&x).as_deref(), Some(s));
+            }
+            None => assert!(!cfg!(windows)),
+        }
+        assert_eq!(super::unprotect("zz"), None);
+        assert_eq!(super::unprotect("0102"), None);
+    }
 }

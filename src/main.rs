@@ -1,7 +1,11 @@
 // PewPew Tracker: quản lý tiến độ cắt talkshow theo ngày. Không tải video, không xoá tệp.
+// Từ 0.3.0: tải phụ đề cho PewHauKy, thay tiêu đề và mô tả trên YouTube khi bạn bấm (link.rs, captions.rs, publish.rs).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod captions;
 mod disk;
+mod link;
+mod publish;
 mod server;
 mod store;
 mod ui;
@@ -35,7 +39,9 @@ fn main() {
     store::load();
     let addr = server::start();
     let url = format!("http://{}/?t={}", addr, config().token);
-    util::log(&format!("listening {url}"));
+    // không ghi mã của cửa sổ vào nhật ký: có mã đó là gọi được mọi lệnh của app
+    util::log(&format!("listening http://{addr}/"));
+    link::start(addr.port());
     youtube::sync_on_start();
     update::cleanup_old();
     ui::run(&url);
@@ -43,6 +49,7 @@ fn main() {
 }
 
 pub fn shutdown() {
+    link::stop();
     ytdl::cancel();
     store::flush();
     update::install_on_exit(); // bản mới đã tải sẵn thì cài lúc đóng app, lần mở sau là bản mới

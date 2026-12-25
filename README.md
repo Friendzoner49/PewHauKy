@@ -7,7 +7,7 @@
 
 App Windows nhỏ gọn giúp theo dõi tiến độ cắt lại các buổi livestream talkshow của PewPew: buổi nào đã có clip, buổi nào còn thiếu, hôm nào đăng gì, và người tải hộ cần lấy video nào.
 
-App chỉ đọc. Không tải video, không xoá tệp, không sửa gì trên YouTube.
+App không tải video và không xoá tệp. Trên YouTube, app chỉ thay tiêu đề và mô tả của một video, sau khi bạn xem bản cũ, bản mới rồi bấm nút.
 
 ![Xem trước PewPew Tracker](docs/media/preview.gif)
 
@@ -32,7 +32,8 @@ App chỉ đọc. Không tải video, không xoá tệp, không sửa gì trên 
 - **Khớp clip thông minh:** ngày tính theo giờ Việt Nam. Buổi live chỉ có ngày ước tính vẫn khớp với clip ghi lệch 1 đến 2 ngày, ưu tiên clip trùng thời lượng.
 - **Cần làm:** xen kẽ Non-Talkshow (PewPew Show trước, rồi IRL) và Talkshow, kéo thả để đổi thứ tự.
 - **Nhãn live-no-talkshow:** buổi bạn bỏ qua vì không có đoạn nói chuyện được tách riêng khỏi buổi đã làm xong.
-- **Lịch đăng:** thứ 3 và thứ 5 cho Non-Talkshow, ngày khác cho talkshow cũ. Đọc lịch hẹn giờ từ YouTube nếu bạn nối kênh (chỉ đọc).
+- **Lịch đăng:** thứ 3 và thứ 5 cho Non-Talkshow, ngày khác cho talkshow cũ. Đọc lịch hẹn giờ từ YouTube nếu bạn nối kênh.
+- **Nối với [PewHauKy](https://github.com/Friendzoner49/PewHauKy) (tuỳ chọn):** tải phụ đề tự động của video trên kênh bạn để PewHauKy làm timeline, rồi nhận tiêu đề và timeline đã duyệt. App ghép timeline vào mô tả, cho xem cũ và mới, thay trên YouTube khi bạn bấm, và hoàn tác được.
 - **Dung lượng:** cộng dung lượng thư mục video nguồn và thành phẩm, chỉ ra video nguồn của ngày đã xong để bạn tự dọn.
 - **Lịch trên web (tuỳ chọn):** một trang miễn phí trên Cloudflare Pages cho người tải hộ, có nút mở thư mục Google Drive để tải video lên.
 - **Tự cập nhật:** kiểm tra GitHub Releases mỗi ngày một lần, đối chiếu SHA-256 trước khi thay tệp.
@@ -81,7 +82,9 @@ Cách dựng trang: xem mục 15 trong [HUONG-DAN](docs/HUONG-DAN.txt). Mã tran
 
 - App không tải video. `yt-dlp` chỉ được gọi với `--skip-download` để đọc thông tin.
 - App không xoá tệp nào. Chỗ cần dọn chỉ được liệt kê để bạn tự xoá.
-- Nối YouTube dùng OAuth của chính bạn với quyền `youtube.readonly`, chỉ đọc.
+- Nối YouTube dùng OAuth của chính bạn với quyền `youtube.force-ssl` (từ 0.3.0; Google không có quyền nào nhỏ hơn cho việc tải phụ đề và sửa mô tả). App chỉ đọc thông tin video, tải phụ đề, và gửi `videos.update` với `part=snippet` khi bạn bấm. App không đăng video, không xoá, không đổi chế độ riêng tư. Kết nối cũ chỉ có quyền đọc vẫn dùng được cho lịch đăng.
+- Mã đăng nhập Google được Windows mã hoá (DPAPI), chỉ tài khoản Windows của bạn trên máy đó mở được.
+- PewHauKy nói chuyện với app qua `127.0.0.1` bằng một mã riêng. Mã đó chỉ hỏi được phụ đề và gửi đề xuất, không thay được gì trên YouTube. Yêu cầu từ trang web bị từ chối.
 - Dữ liệu nằm ở `%LOCALAPPDATA%\PewPewTracker\data.json`. App không gửi dữ liệu đi đâu, trừ khi bạn tự bật Lịch trên web.
 - Gói cập nhật chỉ được tải từ trang Releases của repo này và phải khớp mã SHA-256 mà GitHub công bố.
 
@@ -123,7 +126,10 @@ src/            mã Rust
   ui.rs         cửa sổ WebView2
   store.rs      lưu data.json, nhập file dữ liệu
   ytdl.rs       gọi yt-dlp (chỉ đọc)
-  youtube.rs    nối YouTube Data API (chỉ đọc)
+  youtube.rs    nối YouTube Data API, đọc lịch đăng
+  captions.rs   tải phụ đề cho PewHauKy
+  publish.rs    ghép timeline vào mô tả, xem trước, thay, hoàn tác
+  link.rs       cổng nối với PewHauKy trên máy này
   disk.rs       tính dung lượng thư mục
   web.rs        đồng bộ với Lịch trên web
   update.rs     tự cập nhật từ GitHub Releases

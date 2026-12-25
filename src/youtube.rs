@@ -1,7 +1,9 @@
-//! Kết nối YouTube (tuỳ chọn, CHỈ ĐỌC).
-//! Dùng OAuth của chính bạn (Google Cloud, loại "Desktop app", quyền youtube.readonly).
-//! App chỉ đọc danh sách video trên kênh của bạn, kể cả video riêng tư/hẹn giờ, để tự điền lịch đăng.
-//! App KHÔNG tải lên, KHÔNG sửa, KHÔNG xoá gì trên YouTube.
+//! Kết nối YouTube (tuỳ chọn).
+//! Dùng OAuth của chính bạn (Google Cloud, loại "Desktop app", quyền youtube.force-ssl từ bản 0.3.0).
+//! App đọc danh sách video trên kênh của bạn, kể cả video riêng tư/hẹn giờ, để tự điền lịch đăng (file này),
+//! tải phụ đề của video trên kênh cho PewHauKy (captions.rs), và thay tiêu đề, mô tả của một video khi bạn
+//! xem bản cũ, bản mới rồi bấm nút (publish.rs). App KHÔNG tải video lên, KHÔNG xoá, KHÔNG đổi chế độ riêng tư.
+//! Kết nối cũ chỉ có quyền đọc vẫn dùng được cho lịch đăng; hai việc sau cần nối lại một lần.
 //! Gọi mạng bằng curl có sẵn trong Windows 10/11 (thông số đưa qua stdin, không lộ trên dòng lệnh).
 
 use crate::util::{data_dir, log, now_secs, random_token};
@@ -12,7 +14,7 @@ use std::io::Write;
 use std::process::Stdio;
 use std::sync::Mutex;
 
-const SCOPE: &str = "https://www.googleapis.com/auth/youtube.readonly";
+const SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
 const MAX_PAGES: usize = 6; // 300 video mới nhất trên kênh
 
 struct Pending {
@@ -27,20 +29,46 @@ static SYNCING: Mutex<bool> = Mutex::new(false);
 fn file() -> std::path::PathBuf {
     data_dir().join("youtube.json")
 }
+/// youtube.json: mã đăng nhập (refresh, clientSecret) được Windows mã hoá theo tài khoản Windows của bạn (DPAPI),
+/// chỉ mở được trên máy này. File cũ chưa mã hoá vẫn đọc được và được mã hoá ở lần lưu sau.
+const SECRETS: [&str; 2] = ["refresh", "clientSecret"];
+static FILE: Mutex<()> = Mutex::new(());
+
 fn load() -> Value {
-    std::fs::read(file()).ok().and_then(|d| serde_json::from_slice(&d).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
+    let mut v: Value = std::fs::read(file()).ok().and_then(|d| serde_json::from_slice(&d).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
+    for k in SECRETS {
+        let e = format!("{k}Enc");
+        if let Some(x) = v[&e].as_str().and_then(crate::util::unprotect) {
+            v[k] = json!(x);
+        }
+        v.as_object_mut().map(|m| m.remove(&e));
+    }
+    v
 }
 fn save(v: &Value) {
-    let p = file();
-    let tmp = p.with_extension("json.tmp");
-    if std::fs::write(&tmp, serde_json::to_vec_pretty(v).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(&tmp, &p);
+    let mut v = v.clone();
+    for k in SECRETS {
+        if let Some(x) = v[k].as_str().filter(|s| !s.is_empty()).and_then(crate::util::protect) {
+            v[format!("{k}Enc")] = json!(x);
+            v.as_object_mut().map(|m| m.remove(k));
+        }
     }
+    if let Err(e) = crate::util::write_atomic(&file(), &serde_json::to_vec_pretty(&v).unwrap_or_default()) {
+        log(&format!("youtube save: {e}"));
+    }
+}
+/// Đọc, sửa rồi ghi trong một lần khoá, để lần đọc lịch chạy ngầm không ghi đè kết nối vừa đổi.
+fn change<R>(f: impl FnOnce(&mut Value) -> R) -> R {
+    let _g = FILE.lock().unwrap();
+    let mut v = load();
+    let r = f(&mut v);
+    save(&v);
+    r
 }
 
 // Địa chỉ Google (chỉ để thử nghiệm mới đổi được bằng biến môi trường)
 fn base(kind: &str) -> String {
-    if let Ok(b) = std::env::var("PPT_GOOGLE_TEST_BASE") {
+    if let Some(b) = std::env::var("PPT_GOOGLE_TEST_BASE").ok().filter(|b| b.starts_with("http://127.0.0.1:")) {
         return format!("{b}/{kind}");
     }
     match kind {
@@ -58,11 +86,17 @@ pub fn status() -> Value {
         "configured": v["clientId"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
         "clientId": v["clientId"].as_str().map(|s| s.chars().take(12).collect::<String>() + "…"),
         "connected": v["refresh"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
+        // quyền tải phụ đề và thay tiêu đề, mô tả (kết nối trước bản 0.3.0 chỉ có quyền đọc)
+        "canWrite": has_write(&v),
         "channel": v["channel"], "lastSync": v["lastSync"], "lastErr": v["lastErr"], "count": v["count"],
         "scheduled": v["scheduled"], "dates": v["dates"], "syncing": *SYNCING.lock().unwrap(),
         // hết hạn (dự án Google ở chế độ Testing chỉ giữ quyền 7 ngày): app tự hiện bảng xác nhận lại
         "expired": v["expired"].as_bool().unwrap_or(false) && v["clientId"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
     })
+}
+
+fn has_write(v: &Value) -> bool {
+    v["refresh"].as_str().map(|s| !s.is_empty()).unwrap_or(false) && v["scope"].as_str().map(|s| s.split(' ').any(|x| x == SCOPE)).unwrap_or(false)
 }
 
 fn valid_client_id(s: &str) -> bool {
@@ -92,13 +126,14 @@ pub fn set_client(b: &Value) -> Result<Value, String> {
     if !valid_secret(&secret) {
         return Err("Thiếu Client secret (dạng GOCSPX-…).".into());
     }
-    let mut v = load();
-    if v["clientId"].as_str() != Some(&id) {
-        v = json!({}); // đổi client thì phải kết nối lại
-    }
-    v["clientId"] = json!(id);
-    v["clientSecret"] = json!(secret);
-    save(&v);
+    change(|v| {
+        if v["clientId"].as_str() != Some(&id) {
+            *v = json!({}); // đổi client thì phải kết nối lại
+        }
+        v["clientId"] = json!(id);
+        v["clientSecret"] = json!(secret);
+    });
+    forget_token();
     Ok(status())
 }
 
@@ -175,7 +210,7 @@ pub fn callback(query: &str) -> String {
         return page(false, if e == "access_denied" { "Bạn đã không cho phép. App chưa kết nối YouTube." } else { "Google báo lỗi khi kết nối." });
     }
     let Some(code) = q("code") else { return page(false, "Không nhận được mã từ Google.") };
-    let mut v = load();
+    let v = load();
     let form = format!(
         "grant_type=authorization_code&code={}&client_id={}&client_secret={}&redirect_uri={}&code_verifier={}",
         enc(&code),
@@ -186,14 +221,18 @@ pub fn callback(query: &str) -> String {
     );
     match http("POST", &base("token"), Some(&form), None) {
         Ok(t) if t["refresh_token"].is_string() => {
-            v["refresh"] = t["refresh_token"].clone();
-            v["lastErr"] = Value::Null;
-            v["expired"] = Value::Null;
-            save(&v);
+            change(|v| {
+                v["refresh"] = t["refresh_token"].clone();
+                v["scope"] = t["scope"].clone();
+                v["channelId"] = Value::Null;
+                v["lastErr"] = Value::Null;
+                v["expired"] = Value::Null;
+            });
+            forget_token();
             std::thread::spawn(|| {
                 let _ = sync();
             });
-            page(true, "Đã kết nối YouTube (chỉ đọc).")
+            page(true, if status()["canWrite"] == true { "Đã kết nối YouTube." } else { "Đã kết nối YouTube, nhưng Google chỉ cho quyền đọc. Muốn lấy phụ đề và thay tiêu đề, hãy nối lại và cho phép đủ." })
         }
         Ok(_) => page(false, "Google không trả mã dùng lâu dài. Thử kết nối lại."),
         Err(e) => page(false, &format!("Không đổi được mã: {e}")),
@@ -201,26 +240,36 @@ pub fn callback(query: &str) -> String {
 }
 
 pub fn disconnect() -> Result<Value, String> {
-    let mut v = load();
-    if let Some(r) = v["refresh"].as_str().filter(|s| !s.is_empty()) {
+    if let Some(r) = load()["refresh"].as_str().filter(|s| !s.is_empty()) {
         let _ = http("POST", &base("revoke"), Some(&format!("token={}", enc(r))), None);
     }
-    for k in ["refresh", "channel", "lastSync", "lastErr", "count", "scheduled", "expired"] {
-        v[k] = Value::Null;
-    }
-    save(&v);
+    change(|v| {
+        for k in ["refresh", "scope", "channel", "channelId", "lastSync", "lastErr", "count", "scheduled", "expired"] {
+            v[k] = Value::Null;
+        }
+    });
+    forget_token();
     Ok(status())
 }
 
+pub enum Body<'a> {
+    None,
+    Form(&'a str),
+    Json(&'a Value),
+}
+
 /// Gọi HTTPS bằng curl. Mọi thông số đi qua stdin (cấu hình curl), không nằm trên dòng lệnh.
-fn http(method: &str, url: &str, form: Option<&str>, bearer: Option<&str>) -> Result<Value, String> {
+/// Trả về mã HTTP và nội dung. Err là không nhận được trả lời (mất mạng, quá giờ).
+fn http_raw(method: &str, url: &str, body: Body, bearer: Option<&str>, max_time: u32) -> Result<(u16, String), String> {
     let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let mut cfg = format!("url = \"{}\"\nrequest = \"{}\"\nsilent\nshow-error\nmax-time = 40\nwrite-out = \"\\n%{{http_code}}\"\n", q(url), method);
+    let mut cfg = format!("url = \"{}\"\nrequest = \"{}\"\nsilent\nshow-error\nmax-time = {max_time}\nwrite-out = \"\\n%{{http_code}}\"\n", q(url), method);
     if let Some(t) = bearer {
         cfg += &format!("header = \"Authorization: Bearer {}\"\n", q(t));
     }
-    if let Some(f) = form {
-        cfg += &format!("data = \"{}\"\nheader = \"Content-Type: application/x-www-form-urlencoded\"\n", q(f));
+    match body {
+        Body::None => {}
+        Body::Form(f) => cfg += &format!("data-raw = \"{}\"\nheader = \"Content-Type: application/x-www-form-urlencoded\"\n", q(f)),
+        Body::Json(j) => cfg += &format!("data-raw = \"{}\"\nheader = \"Content-Type: application/json\"\nheader = \"Expect:\"\n", q(&ascii_json(j))),
     }
     let curl = if cfg!(windows) {
         let sys = std::env::var_os("SystemRoot").map(|r| std::path::PathBuf::from(r).join("System32").join("curl.exe"));
@@ -229,7 +278,7 @@ fn http(method: &str, url: &str, form: Option<&str>, bearer: Option<&str>) -> Re
         "curl".into()
     };
     let mut child = crate::util::command(&curl)
-        .args(["-K", "-"])
+        .args(["-q", "-K", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -237,19 +286,142 @@ fn http(method: &str, url: &str, form: Option<&str>, bearer: Option<&str>) -> Re
         .map_err(|_| "Không chạy được curl (cần Windows 10 bản 1803 trở lên).".to_string())?;
     child.stdin.take().unwrap().write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let body = String::from_utf8_lossy(&out.stdout).to_string();
-    let (json_part, code) = body.rsplit_once('\n').unwrap_or(("", body.as_str()));
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let (body, code) = text.rsplit_once('\n').unwrap_or(("", text.as_str()));
     let code: u16 = code.trim().parse().unwrap_or(0);
-    if code == 0 {
+    if code == 0 || !out.status.success() {
         let e = String::from_utf8_lossy(&out.stderr);
         return Err(format!("Không kết nối được tới Google ({})", e.trim().chars().take(120).collect::<String>()));
     }
-    let v: Value = serde_json::from_str(json_part).unwrap_or(Value::Null);
+    Ok((code, body.to_string()))
+}
+
+/// JSON chỉ gồm ký tự ASCII, để chữ có dấu không phụ thuộc bảng mã của curl trên Windows.
+fn ascii_json(v: &Value) -> String {
+    let mut o = String::new();
+    for c in v.to_string().chars() {
+        if c.is_ascii() {
+            o.push(c);
+        } else {
+            for u in c.encode_utf16(&mut [0; 2]) {
+                o += &format!("\\u{u:04x}");
+            }
+        }
+    }
+    o
+}
+
+fn http(method: &str, url: &str, form: Option<&str>, bearer: Option<&str>) -> Result<Value, String> {
+    let (code, body) = http_raw(method, url, form.map(Body::Form).unwrap_or(Body::None), bearer, 40)?;
+    let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if code >= 400 {
         let msg = v["error"]["message"].as_str().or(v["error_description"].as_str()).or(v["error"].as_str()).unwrap_or("lỗi");
         return Err(format!("{code}: {}", msg.chars().take(160).collect::<String>()));
     }
     Ok(v)
+}
+
+/// Lỗi khi gọi YouTube: `code` 0 là không nhận được trả lời, `reason` là mã lỗi của YouTube.
+#[derive(Debug, Clone)]
+pub struct ApiErr {
+    pub code: u16,
+    pub reason: String,
+    pub msg: String,
+}
+impl ApiErr {
+    pub fn new(reason: &str, msg: &str) -> ApiErr {
+        ApiErr { code: 0, reason: reason.into(), msg: msg.into() }
+    }
+    /// Câu cho người dùng.
+    pub fn vi(&self) -> String {
+        match self.reason.as_str() {
+            "quotaExceeded" | "dailyLimitExceeded" => "Đã hết hạn mức YouTube miễn phí của hôm nay. Google đặt lại lúc nửa đêm giờ bờ Tây nước Mỹ.".into(),
+            "rateLimitExceeded" | "userRateLimitExceeded" => "YouTube đang giới hạn tốc độ, thử lại sau vài phút.".into(),
+            "insufficientPermissions" | "ACCESS_TOKEN_SCOPE_INSUFFICIENT" => NEED_WRITE.into(),
+            "videoNotFound" => "YouTube không thấy video này.".into(),
+            "forbidden" => "YouTube không cho tài khoản đang nối làm việc này với video.".into(),
+            "invalidTitle" => "YouTube không nhận tiêu đề này.".into(),
+            "invalidDescription" => "YouTube không nhận mô tả này.".into(),
+            _ if self.code == 0 => self.msg.clone(),
+            _ => format!("YouTube báo lỗi {}: {}", self.code, self.msg),
+        }
+    }
+}
+pub const NEED_WRITE: &str = "Kết nối YouTube hiện chỉ có quyền đọc. Hãy nối lại YouTube trong Cài đặt của Tracker một lần.";
+
+/// Gọi YouTube Data API bằng quyền đã nối. `path` là phần sau /youtube/v3/.
+pub fn api(method: &str, path: &str, body: Option<&Value>) -> Result<String, ApiErr> {
+    let net = |m: String| ApiErr { code: 0, reason: String::new(), msg: m };
+    let mut again = true;
+    loop {
+        let tok = token().map_err(net)?;
+        let (code, text) = http_raw(method, &format!("{}/{path}", base("api")), body.map(Body::Json).unwrap_or(Body::None), Some(&tok), 90).map_err(net)?;
+        if code < 400 {
+            return Ok(text);
+        }
+        if code == 401 && again {
+            again = false;
+            forget_token();
+            continue;
+        }
+        let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let e = &v["error"];
+        let mut reason = e["errors"][0]["reason"].as_str().or(e["details"][0]["reason"].as_str()).unwrap_or("").to_string();
+        if e["details"].as_array().map(|a| a.iter().any(|d| d["reason"] == "ACCESS_TOKEN_SCOPE_INSUFFICIENT")).unwrap_or(false) {
+            reason = "insufficientPermissions".into();
+        }
+        return Err(ApiErr { code, reason, msg: e["message"].as_str().unwrap_or("không rõ").chars().take(200).collect() });
+    }
+}
+pub fn api_json(method: &str, path: &str, body: Option<&Value>) -> Result<Value, ApiErr> {
+    api(method, path, body).and_then(|t| serde_json::from_str(&t).map_err(|_| ApiErr::new("", "YouTube trả lời không đọc được, thử lại sau.")))
+}
+/// Mã và tên kênh đang nối, hỏi YouTube chứ không lấy bản đã lưu.
+pub fn my_channel() -> Result<(String, String), ApiErr> {
+    let c = api_json("GET", "channels?part=id,snippet&mine=true", None)?;
+    let c = &c["items"][0];
+    match c["id"].as_str() {
+        Some(id) => Ok((id.into(), c["snippet"]["title"].as_str().unwrap_or("").into())),
+        None => Err(ApiErr::new("", "Tài khoản này không có kênh YouTube.")),
+    }
+}
+pub fn can_write() -> Result<(), ApiErr> {
+    let v = load();
+    if v["refresh"].as_str().map(|s| s.is_empty()).unwrap_or(true) {
+        return Err(ApiErr::new("notConnected", "Tracker chưa nối YouTube. Hãy nối trong Cài đặt của Tracker."));
+    }
+    if !has_write(&v) {
+        return Err(ApiErr::new("readOnly", NEED_WRITE));
+    }
+    Ok(())
+}
+
+// mã truy cập dùng được khoảng một giờ, giữ trong bộ nhớ cho đỡ phải xin lại ở mỗi lệnh
+static TOKEN: Mutex<Option<(String, String, u64)>> = Mutex::new(None);
+fn forget_token() {
+    *TOKEN.lock().unwrap() = None;
+}
+fn token() -> Result<String, String> {
+    let mut v = load();
+    let r = v["refresh"].as_str().unwrap_or("").to_string();
+    if let Some((rr, t, until)) = TOKEN.lock().unwrap().as_ref() {
+        if *rr == r && !r.is_empty() && now_secs() < *until {
+            return Ok(t.clone());
+        }
+    }
+    let t = access_token(&mut v);
+    keep_login(&r, &v);
+    t
+}
+/// Lưu lại quyền vừa đọc được hoặc việc hết hạn, chỉ khi kết nối chưa bị đổi trong lúc đó.
+fn keep_login(refresh: &str, new: &Value) {
+    change(|v| {
+        if v["refresh"].as_str().unwrap_or("") == refresh {
+            for k in ["refresh", "scope", "expired"] {
+                v[k] = new[k].clone();
+            }
+        }
+    });
 }
 
 // ---- ngày giờ ----
@@ -300,11 +472,19 @@ fn access_token(v: &mut Value) -> Result<String, String> {
         enc(v["clientSecret"].as_str().unwrap_or(""))
     );
     match http("POST", &base("token"), Some(&form), None) {
-        Ok(t) => t["access_token"].as_str().map(String::from).ok_or("Google không trả mã truy cập.".into()),
+        Ok(t) => {
+            if t["scope"].is_string() {
+                v["scope"] = t["scope"].clone();
+            }
+            let a = t["access_token"].as_str().map(String::from).ok_or("Google không trả mã truy cập.")?;
+            let life = t["expires_in"].as_u64().unwrap_or(3600).saturating_sub(300);
+            *TOKEN.lock().unwrap() = Some((r, a.clone(), now_secs() + life));
+            Ok(a)
+        }
         Err(e) if e.contains("invalid_grant") || e.contains("expired") || e.contains("revoked") => {
             v["refresh"] = Value::Null;
             v["expired"] = json!(true);
-            Err("Quyền đọc YouTube đã hết hạn hoặc bị thu hồi. Bấm Kết nối lại để xác nhận.".into())
+            Err("Kết nối YouTube đã hết hạn hoặc bị thu hồi. Bấm Kết nối lại trong Tracker để xác nhận.".into())
         }
         Err(e) => Err(e),
     }
@@ -346,6 +526,7 @@ pub fn sync_or_wait() -> Result<Value, String> {
 /// Phần chạy khi đã giữ cờ SYNCING (cờ được bật trước, để giao diện không lỡ trạng thái "đang đọc").
 fn sync_locked() -> Result<Value, String> {
     let mut v = load();
+    let refresh = v["refresh"].as_str().unwrap_or("").to_string();
     let r = sync_inner(&mut v);
     match &r {
         Ok(_) => v["lastErr"] = Value::Null,
@@ -354,7 +535,14 @@ fn sync_locked() -> Result<Value, String> {
             log(&format!("youtube sync: {e}"));
         }
     }
-    save(&v);
+    // chỉ ghi phần của lần đọc này, và chỉ khi kết nối chưa bị đổi trong lúc đọc
+    change(|cur| {
+        if cur["refresh"].as_str().unwrap_or("") == refresh {
+            for k in ["refresh", "scope", "expired", "channel", "channelId", "lastSync", "lastErr", "count", "scheduled", "dates"] {
+                cur[k] = v[k].clone();
+            }
+        }
+    });
     *SYNCING.lock().unwrap() = false;
     r.map(|_| status())
 }
@@ -366,6 +554,7 @@ fn sync_inner(v: &mut Value) -> Result<(), String> {
     let c = &ch["items"][0];
     let uploads = c["contentDetails"]["relatedPlaylists"]["uploads"].as_str().ok_or("Tài khoản này không có kênh YouTube.")?.to_string();
     v["channel"] = json!(c["snippet"]["title"].as_str().unwrap_or(""));
+    v["channelId"] = c["id"].clone();
     // id video, mới nhất trước
     let mut ids: Vec<String> = Vec::new();
     let mut page = String::new();
@@ -450,7 +639,7 @@ fn sync_inner(v: &mut Value) -> Result<(), String> {
 }
 
 /// "PT2H42M15S" → giây.
-fn iso_dur(s: &str) -> Option<i64> {
+pub fn iso_dur(s: &str) -> Option<i64> {
     let s = s.strip_prefix('P')?;
     let (days, time) = s.split_once('T').unwrap_or((s, ""));
     let mut total = 0i64;

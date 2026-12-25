@@ -18,6 +18,7 @@
   <button class="gear" data-act="openSettings" title="Cài đặt">⚙ Cài đặt</button>
 </header>
 <main class="main">
+  <section id="pub"></section>
   <div class="cards">
     <section class="card" id="next"></section>
     <section class="card" id="usage"></section>
@@ -30,10 +31,11 @@
 </main>
 <div id="settings" class="overlay hidden"><div class="dialog"><h2>Cài đặt</h2><div id="settingsBody"></div></div></div>
 <div id="ytExp" class="overlay hidden"><div class="dialog"><h2>Xác nhận lại kết nối YouTube</h2>
-  <p>Quyền đọc kênh YouTube của app đã hết hạn. Google chỉ giữ quyền này 7 ngày khi dự án Google Cloud của bạn còn ở chế độ Testing.</p>
-  <p>Bấm <b>Kết nối lại</b>: trình duyệt mở trang Google, bạn chọn kênh rồi bấm Cho phép. App vẫn chỉ đọc, không đăng, không sửa, không xoá gì.</p>
+  <p>Kết nối YouTube của app đã hết hạn. Google chỉ giữ quyền này 7 ngày khi dự án Google Cloud của bạn còn ở chế độ Testing.</p>
+  <p>Bấm <b>Kết nối lại</b>: trình duyệt mở trang Google, bạn chọn kênh rồi bấm Cho phép. App chỉ thay tiêu đề và mô tả của video khi bạn xem trước rồi bấm nút, không xoá gì.</p>
   <p class="small muted">Muốn khỏi phải xác nhận mỗi tuần: xem mục 13 trong HUONG-DAN.txt (Publish app).</p>
   <div class="row"><button class="primary" data-act="ytReconnect">Kết nối lại</button><button data-act="ytLater">Để sau</button></div></div></div>
+<div id="pubDlg" class="overlay hidden"><div class="dialog wide" id="pubBody"></div></div>
 <div id="toast" class="toast hidden"></div>
 <script src="/app.js"></script>
 </body>

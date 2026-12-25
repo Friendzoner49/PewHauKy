@@ -1,6 +1,6 @@
 [package]
 name = "pewpew-tracker"
-version = "0.2.33"
+version = "0.3.0"
 edition = "2021"
 
 [dependencies]
@@ -13,6 +13,7 @@ tiny_http = "0.12"
 rfd = "0.15"
 wry = "0.58"
 tao = "0.38"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [target.'cfg(windows)'.dependencies.raw-window-handle]
 version = "0.6"

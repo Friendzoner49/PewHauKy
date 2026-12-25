@@ -1136,12 +1136,13 @@ function renderSettings() {
     <label>Kênh của bạn</label><input id="s-ch" value="${esc(c.channelUrl)}">
     <label>Kênh nguồn</label><textarea id="s-srcs" rows="2">${esc(c.sources.join("\n"))}</textarea>
     <label>Link Google Drive cho người tải</label><div class="row"><input id="s-drive" value="${esc(c.driveUrl || "")}" placeholder="https://drive.google.com/drive/folders/…"><span class="small muted">hiện trên trang web cho người tải bấm mở để tải video lên</span></div>
+    <label>Mẫu mô tả khi video chưa có mô tả</label><div><textarea id="s-yttpl" rows="4" placeholder="Timeline:&#10;{timeline}">${esc(c.ytTpl || "")}</textarea><span class="small muted">chỗ {timeline} được thay bằng timeline từ PewHauKy; để trống thì mô tả chỉ có timeline</span></div>
     <label>yt-dlp.exe</label><div class="row"><input id="s-ytdlp" value="${esc(c.ytdlp)}" placeholder="${esc(ST.ytdlpFound || "chưa tìm thấy")}"><button data-act="pickYtdlp">Chọn…</button></div>
   </div>
   <div class="row" style="margin-top:12px"><button class="primary" data-act="saveSettings">Lưu</button><button data-act="closeSettings">Đóng không lưu</button><span class="small muted">bấm ra ngoài hộp này là tự lưu rồi đóng</span></div>
   <h4>Phiên bản</h4>
   ${updSettings()}
-  <h4>Kết nối YouTube (tuỳ chọn, chỉ đọc)</h4>
+  <h4>Kết nối YouTube (tuỳ chọn)</h4>
   ${ytSettings()}
   <h4>Lịch trên web (tuỳ chọn, miễn phí)</h4>
   ${webSettings()}
@@ -1175,6 +1176,9 @@ async function saveSettingsForm(auto) {
   const drive = $("#s-drive").value.trim();
   if (drive && !/^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]*$/.test(drive)) { toast("Link Google Drive phải bắt đầu bằng https://drive.google.com/, chưa lưu.", 5000); return false; }
   p.driveUrl = drive;
+  const tpl = $("#s-yttpl").value.replace(/\r\n/g, "\n");
+  if (/[<>]/.test(tpl) || tpl.length > 4000) { toast("Mẫu mô tả không được có dấu < > và dài tối đa 4000 ký tự, chưa lưu.", 5000); return false; }
+  p.ytTpl = tpl;
   // bấm ra ngoài mà không đổi gì: chỉ đóng
   if (auto && Object.keys(p).every((k) => JSON.stringify(p[k]) === JSON.stringify(k === "ppgAdded" ? true : c[k] ?? "")) ) { $("#settings").classList.add("hidden"); return true; }
   const anchorChanged = anchor !== c.anchorId;
@@ -1542,7 +1546,7 @@ async function updPoll() {
   else if (s === "ready" && UPD.bg) { UPD.bg = false; toast(`Đã tải sẵn bản ${UPD.st.ready}. App tự cài khi bạn đóng app.`, 6000); }
 }
 
-// ---------- kết nối YouTube (chỉ đọc) ----------
+// ---------- kết nối YouTube ----------
 const ytOn = () => !!(ST.youtube || {}).connected;
 function ytLine() {
   const y = ST.youtube || {};
@@ -1560,7 +1564,9 @@ function ytSettings() {
   if (!y.configured || UI.ytEdit) html += form;
   if (y.configured && !y.connected) html += `<div class="row" style="margin-top:6px"><button class="primary" data-act="ytConnect">Kết nối YouTube</button>${UI.ytEdit ? "" : `<button data-act="ytEdit">Đổi Client ID</button>`}</div>`;
   if (y.connected) html += `<div class="row" style="margin-top:6px"><button class="primary" data-act="scanAll">Quét lại</button><button data-act="ytDisconnect">Ngắt kết nối</button></div>`;
-  html += `<p class="small muted">App chỉ đọc video trên kênh của bạn, kể cả video hẹn giờ, để tự điền lịch đăng. App không đăng, không sửa, không xoá gì trên YouTube. Cách tạo Client ID: mục 13 trong HUONG-DAN.txt.</p></div>`;
+  if (y.connected && !y.canWrite) html += `<div class="pub-note">Kết nối này chỉ có quyền đọc. Nối lại một lần để lấy phụ đề cho PewHauKy và thay tiêu đề, mô tả trên YouTube. Lịch đăng vẫn chạy bình thường khi chưa nối lại. <button class="primary small" data-act="ytConnect">Nối lại YouTube</button></div>`;
+  if (y.connected && y.canWrite) html += `<div class="small muted" style="margin-top:6px">Lấy phụ đề và thay tiêu đề, mô tả: đã bật.${PUB.d.seen ? ` PewHauKy gọi lần cuối ${ago(PUB.d.seen)}.` : ""}</div>`;
+  html += `<p class="small muted">App đọc video trên kênh của bạn, kể cả video hẹn giờ, để tự điền lịch đăng, và tải phụ đề khi PewHauKy hỏi. App chỉ thay tiêu đề và mô tả của một video khi bạn xem bản cũ, bản mới rồi bấm nút. App không đăng video, không xoá, không đổi chế độ riêng tư. Quyền của Google rộng hơn các việc này, vì Google không có quyền nhỏ hơn. Cách tạo Client ID: mục 13 trong HUONG-DAN.txt.</p></div>`;
   return html;
 }
 // Hết hạn quyền (7 ngày ở chế độ Testing): tự hiện bảng để bạn xác nhận lại, mỗi lần mở app
@@ -1614,6 +1620,138 @@ async function ytWait(maxSec, until) {
   return ST.youtube || {};
 }
 
+// ---------- Chờ lên YouTube (0.3.0): tiêu đề và timeline đã duyệt, PewHauKy gửi sang ----------
+// PewHauKy chỉ gửi được đề xuất. App thay trên YouTube đúng bản bạn đang xem trong bảng này, khi bạn bấm nút.
+const PUB = { d: { rev: -1, props: [], hist: [] }, known: null, open: null, pv: null, err: "", busy: false, done: null, readyAt: 0, all: false };
+const pubWrite = () => !!(ST && (ST.youtube || {}).canWrite);
+const HIST = { done: ["ok", "Đã thay"], undone: ["", "Đã hoàn tác"], failed: ["bad", "Không thay được"], unsure: ["warn", "Chưa rõ, cần xem lại"], sending: ["info", "Đang gửi…"] };
+async function pubPoll() {
+  try {
+    const d = await api("/api/pub/list");
+    if (d.rev !== PUB.d.rev || JSON.stringify(d.props) !== JSON.stringify(PUB.d.props)) {
+      const fresh = PUB.known ? d.props.filter((p) => !PUB.known.has(p.ref)) : [];
+      PUB.d = d; PUB.known = new Set(d.props.map((p) => p.ref));
+      renderPub();
+      // đang mở bản xem trước của mục vừa bị thay hoặc rút lại: báo, không để bấm nhầm bản cũ
+      if (PUB.open && PUB.open.ref && !PUB.busy && !PUB.done && !PUB.known.has(PUB.open.ref)) {
+        const p = d.props.find((x) => x.id === PUB.open.id);
+        if (p) pubOpen({ ref: p.ref, id: p.id }); else { PUB.pv = null; PUB.err = "PewHauKy đã rút lại bản này."; renderPubDlg(); }
+      }
+      if (fresh.length && !PUB.open && $("#settings").classList.contains("hidden") && $("#ytExp").classList.contains("hidden")) {
+        const p = fresh[fresh.length - 1];
+        if (pubWrite()) pubOpen({ ref: p.ref, id: p.id }); else toast("PewHauKy vừa gửi một bản chờ lên YouTube.", 5000);
+      }
+    }
+  } catch { /* app đang đóng */ }
+}
+function renderPub() {
+  const el = $("#pub"), { props, hist } = PUB.d;
+  if (!props.length && !hist.length) { el.innerHTML = ""; return; }
+  let h = `<div class="qhead"><h2>Chờ lên YouTube${props.length ? ` (${props.length})` : ""}</h2><span class="muted small">Bản đã duyệt trong PewHauKy. Xem cũ và mới rồi bạn bấm thì mới thay.</span></div>`;
+  if (!pubWrite()) h += `<div class="pub-note">${(ST.youtube || {}).connected ? "Kết nối YouTube hiện chỉ có quyền đọc. Nối lại một lần để thay được tiêu đề và mô tả." : "Tracker chưa nối YouTube."} <button class="primary small" data-act="${(ST.youtube || {}).configured ? "ytConnect" : "openSettings"}">${(ST.youtube || {}).configured ? "Nối lại YouTube" : "Mở Cài đặt"}</button></div>`;
+  for (const p of [...props].reverse()) h += `<div class="pubrow"><div class="t"><div>${esc(p.title)}</div><div class="small muted">${p.tl.split("\n").length} mốc · gửi ${ago(p.at)} · <a data-act="open" data-id="${esc(p.id)}">mở video</a></div></div>
+    <button class="primary" data-act="pubOpen" data-ref="${esc(p.ref)}" data-id="${esc(p.id)}">Xem và thay</button><button data-act="pubDrop" data-ref="${esc(p.ref)}" title="Không đưa bản này lên YouTube">Bỏ</button></div>`;
+  if (!props.length) h += `<div class="small muted">Không có bản nào đang chờ.</div>`;
+  if (hist.length) {
+    const last = new Set();
+    h += `<details class="pub-hist"${PUB.all ? " open" : ""}><summary>Đã gửi lên YouTube (${hist.length})</summary>`;
+    for (const x of hist) {
+      const [c, t] = HIST[x.s] || ["", x.s];
+      // chỉ lần thay mới nhất của mỗi video mới có nút Hoàn tác
+      const newest = !last.has(x.id);
+      if (x.s === "done" || x.s === "unsure") last.add(x.id);
+      h += `<div class="pubrow"><div class="t"><div>${x.undo ? "Hoàn tác về: " : ""}${esc(x.title)}</div><div class="small muted"><span class="chip ${c}">${t}</span> ${ago(x.at)} · trước đó: ${esc(x.oldTitle)} · <a data-act="open" data-id="${esc(x.id)}">mở video</a></div></div>
+        ${x.s === "done" && !x.undo && newest ? `<button data-act="pubUndo" data-hid="${esc(x.hid)}" data-id="${esc(x.id)}">Hoàn tác…</button>` : ""}${x.s === "unsure" ? `<button data-act="pubCheck" data-hid="${esc(x.hid)}">Xem lại</button>` : ""}</div>`;
+    }
+    h += `</details>`;
+  }
+  el.innerHTML = h;
+}
+// các dòng giống nhau giữa hai bản, để tô màu chỗ khác
+function lineDiff(a, b) {
+  const n = a.length, m = b.length, w = m + 1, t = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i * w + j] = a[i] === b[j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);
+  const A = new Set(), B = new Set();
+  for (let i = 0, j = 0; i < n && j < m;) { if (a[i] === b[j]) { A.add(i++); B.add(j++); } else if (t[(i + 1) * w + j] >= t[i * w + j + 1]) i++; else j++; }
+  return [A, B];
+}
+async function pubOpen(o) {
+  PUB.open = o; PUB.pv = null; PUB.err = ""; PUB.done = null; PUB.busy = false;
+  renderPubDlg();
+  try {
+    const v = await api("/api/pub/preview", o.hid ? { hid: o.hid } : { ref: o.ref });
+    if (PUB.open !== o) return;
+    PUB.pv = v;
+    // cửa sổ có thể vừa tự hiện lên: chờ một chút mới nhận bấm, để không bấm nhầm
+    PUB.readyAt = Date.now() + 900;
+    setTimeout(() => { if (PUB.open === o) renderPubDlg(); }, 920);
+  } catch (e) { if (PUB.open !== o) return; PUB.err = e.message; ST = await api("/api/state").catch(() => ST); renderPub(); }
+  renderPubDlg();
+}
+function pubClose() { if (PUB.busy) return; PUB.open = null; PUB.pv = null; renderPubDlg(); }
+const HOW = { replace: "Timeline cũ trong mô tả được thay bằng timeline mới, các chữ khác giữ nguyên.", insert: "Timeline được chèn dưới dòng Timeline có sẵn, các chữ khác giữ nguyên.", append: "Mô tả chưa có timeline nên app thêm vào cuối, các chữ khác giữ nguyên.", template: "Mô tả đang trống nên app dùng mẫu mô tả trong Cài đặt.", undo: "Trả lại tiêu đề và mô tả đã lưu trước lần thay đó." };
+function renderPubDlg() {
+  const dlg = $("#pubDlg"), box = $("#pubBody"), o = PUB.open, v = PUB.pv;
+  dlg.classList.toggle("hidden", !o);
+  if (!o) { box.innerHTML = ""; return; }
+  let h = `<h2>${o.hid ? "Hoàn tác trên YouTube" : "Thay tiêu đề và mô tả trên YouTube"}</h2>`;
+  if (PUB.done) {
+    const ok = PUB.done.s === "done";
+    h += `<p class="${ok ? "ok" : "warn"}">${ok ? (o.hid ? "Đã trả lại bản cũ trên YouTube." : "Đã lên YouTube. App đã đọc lại và thấy đúng bản mới.") : "Đã gửi, nhưng đọc lại chưa thấy bản mới. YouTube có khi cập nhật chậm, bấm Xem lại sau ít phút."}</p>
+      <div class="row"><button class="primary" data-act="pubClose">Xong</button><button data-act="open" data-id="${esc(o.id)}">Mở video</button>${ok ? "" : `<button data-act="pubCheck" data-hid="${esc(PUB.done.hid)}">Xem lại</button>`}</div>`;
+  } else if (PUB.err) {
+    const re = !pubWrite() && (ST.youtube || {}).configured;
+    h += `<p class="bad-t">${esc(PUB.err)}</p><div class="row">${re ? `<button class="primary" data-act="ytConnect">Nối lại YouTube</button>` : `<button class="primary" data-act="pubRetry">Xem lại từ đầu</button>`}<button data-act="pubClose">Đóng</button></div>`;
+  } else if (!v) {
+    h += `<p class="muted">Đang đọc bản hiện có trên YouTube…</p><div class="row"><button data-act="pubClose">Đóng</button></div>`;
+  } else {
+    const pr = { private: v.publishAt ? "Riêng tư, đã hẹn giờ đăng" : "Riêng tư", unlisted: "Không công khai", public: "Đang công khai: người xem thấy thay đổi ngay" }[v.privacy] || "";
+    const a = v.old.desc.split("\n"), b = v.new.desc.split("\n"), [A, B] = lineDiff(a, b);
+    const col = (l, keep, cls) => l.map((x, i) => `<div class="${keep.has(i) ? "" : cls}">${esc(x) || "&nbsp;"}</div>`).join("");
+    const tdiff = v.old.title !== v.new.title;
+    h += `<div class="row small"><span class="chip ${v.privacy === "public" ? "warn" : "info"}">${esc(pr)}</span><span class="muted">Kênh ${esc(v.channel)}</span><a data-act="open" data-id="${esc(v.id)}">mở video</a></div>`;
+    for (const w of v.warn) h += `<div class="pub-note">${esc(w)}</div>`;
+    h += `<div class="pub2"><div><h4>${o.hid ? "Đang có trên YouTube" : "Bản cũ trên YouTube"}</h4><div class="pt ${tdiff ? "del" : ""}">${esc(v.old.title)}</div><div class="pd">${v.old.desc ? col(a, A, "del") : `<span class="muted">Mô tả trống</span>`}</div></div>
+      <div><h4>${o.hid ? "Bản trả lại" : "Bản mới"}</h4><div class="pt ${tdiff ? "add" : ""}">${esc(v.new.title)}</div><div class="pd">${v.new.desc ? col(b, B, "add") : `<span class="muted">Mô tả trống</span>`}</div></div></div>`;
+    h += `<p class="small muted">${v.same ? "Trên YouTube đã đúng như vậy, bấm nút là ghi xong, không sửa gì." : HOW[v.how] || ""} Tiêu đề ${[...v.new.title].length}/100, mô tả ${[...v.new.desc].length}/5000 ký tự. Bản cũ được lưu lại để hoàn tác.</p>`;
+    h += `<div class="row"><button class="primary" id="pubGo" data-act="pubApply" ${PUB.busy || Date.now() < PUB.readyAt ? "disabled" : ""}>${PUB.busy ? "Đang gửi lên YouTube…" : v.same ? "Ghi là xong" : o.hid ? "Hoàn tác trên YouTube" : "Thay trên YouTube"}</button><button data-act="pubClose" ${PUB.busy ? "disabled" : ""}>Để sau</button></div>`;
+  }
+  const sc = [...box.querySelectorAll(".pd")].map((e) => e.scrollTop);
+  box.innerHTML = h;
+  box.querySelectorAll(".pd").forEach((e, i) => { e.scrollTop = sc[i] || 0; });
+}
+async function pubApply() {
+  const v = PUB.pv;
+  if (!v || PUB.busy || Date.now() < PUB.readyAt) return;
+  PUB.busy = true; renderPubDlg();
+  try { PUB.done = await api("/api/pub/apply", { nonce: v.nonce }); PUB.done = { ...PUB.done }; }
+  catch (e) { PUB.err = e.message; }
+  PUB.busy = false; renderPubDlg();
+  await pubPoll();
+  ST = await api("/api/state").catch(() => ST); render();
+}
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el || !el.dataset.act.startsWith("pub")) return;
+  const a = el.dataset.act;
+  if (a === "pubOpen") pubOpen({ ref: el.dataset.ref, id: el.dataset.id });
+  else if (a === "pubUndo") pubOpen({ hid: el.dataset.hid, id: el.dataset.id });
+  else if (a === "pubRetry") { const p = PUB.d.props.find((x) => x.id === PUB.open.id); pubOpen(PUB.open.hid || !p ? PUB.open : { ref: p.ref, id: p.id }); }
+  else if (a === "pubClose") pubClose();
+  else if (a === "pubApply") pubApply();
+  else if (a === "pubDrop") { if (confirm("Bỏ bản này? Trên YouTube không đổi gì, bạn gửi lại từ PewHauKy được.")) { await api("/api/pub/drop", { ref: el.dataset.ref }); pubPoll(); } }
+  else if (a === "pubCheck") {
+    el.disabled = true;
+    try {
+      const r = await api("/api/pub/check", { hid: el.dataset.hid });
+      toast({ done: "YouTube đã có bản mới.", failed: "YouTube vẫn là bản cũ, chưa thay. Bạn mở lại để thử lần nữa.", undone: "Đã hoàn tác." }[r.s] || "Bản trên YouTube khác cả bản cũ lẫn bản mới. Mở video để xem.", 6000);
+      if (PUB.done) { if (r.s === "failed") { PUB.done = null; pubClose(); } else { PUB.done.s = r.s; renderPubDlg(); } }
+    } catch (e) { toast(e.message, 6000); }
+    pubPoll();
+  }
+});
+document.addEventListener("toggle", (ev) => { if (ev.target.classList && ev.target.classList.contains("pub-hist")) PUB.all = ev.target.open; }, true);
+
 // ---------- vẽ ----------
 function render() {
   build();
@@ -1630,6 +1768,7 @@ function render() {
   renderAfter();
   renderQueue();
   renderJob();
+  renderPub();
   ytExpCheck();
   if (!$("#settings").classList.contains("hidden")) renderSettings();
   saveView();
@@ -1806,9 +1945,12 @@ document.addEventListener("click", async (ev) => {
     try {
       await api("/api/yt/connect", {});
       toast("Đã mở trang đăng nhập Google trong trình duyệt. Chọn kênh của bạn rồi bấm Cho phép.", 15000);
-      const y = await ytWait(300, (y) => y.connected && !y.syncing && y.lastSync);
+      const t0 = Date.now() / 1000 - 5, w0 = !!(ST.youtube || {}).canWrite;
+      // đang nối sẵn (nối lại để thêm quyền) thì chờ tới lần đọc lịch sau khi cho phép
+      const y = await ytWait(300, (y) => y.connected && !y.syncing && y.lastSync && (w0 || y.canWrite || y.lastSync > t0));
       if (!$("#settings").classList.contains("hidden")) renderSettings();
-      toast(y.connected ? `Đã kết nối YouTube${y.channel ? `, kênh ${y.channel}` : ""}. Đã đọc ${y.count || 0} video, ${y.scheduled || 0} video hẹn giờ.` : "Chưa kết nối được. Bấm Kết nối YouTube để thử lại.", 6000);
+      if (y.canWrite && PUB.open && PUB.err) pubOpen(PUB.open);
+      toast(y.connected && !y.canWrite ? "Vẫn chỉ có quyền đọc. Bấm Nối lại YouTube và cho phép ở trang Google." : y.connected ? `Đã kết nối YouTube${y.channel ? `, kênh ${y.channel}` : ""}. Đã đọc ${y.count || 0} video, ${y.scheduled || 0} video hẹn giờ.` : "Chưa kết nối được. Bấm Kết nối YouTube để thử lại.", 6000);
     } catch (e) { toast(e.message, 5000); }
     UI.ytConnecting = false; ytExpCheck();
   }
@@ -1887,7 +2029,8 @@ window.addEventListener("focus", () => { blurAt = 0; lastInput = Date.now(); });
 document.addEventListener("keydown", (ev) => {
   const k = ev.key, ctrl = ev.ctrlKey || ev.metaKey;
   const inField = ev.target.closest && ev.target.closest("input, textarea, select");
-  const overlay = !$("#settings").classList.contains("hidden") || !$("#ytExp").classList.contains("hidden");
+  const overlay = !$("#settings").classList.contains("hidden") || !$("#ytExp").classList.contains("hidden") || !$("#pubDlg").classList.contains("hidden");
+  if (k === "Escape" && PUB.open) { pubClose(); return; }
   if ((ctrl && (k === "r" || k === "R")) || k === "F5") { ev.preventDefault(); if (!overlay && ST) scanAll(); return; }
   if (ctrl && (k === "f" || k === "F")) { ev.preventDefault(); if (!overlay) { $("#q").focus(); $("#q").select(); } return; }
   if (k === "Escape" && ev.target.id === "q") { ev.target.value = ""; setQuery(""); ev.target.blur(); return; }
@@ -1923,6 +2066,7 @@ function saveView() { if (viewTimer) return; viewTimer = setTimeout(() => { view
 let lastFocusScan = 0;
 let lastFocusYt = 0;
 window.addEventListener("focus", () => {
+  if (ST) pubPoll();
   if (webOn() && Date.now() - WEB.lastPull > 10000) webSync();
   if (ST && Date.now() - lastFocusScan > 15000) { lastFocusScan = Date.now(); scan(true); }
   // quay lại app sau khi hẹn giờ trên YouTube Studio: tự quét lại (tối đa 1 lần mỗi 2 phút)
@@ -1944,6 +2088,7 @@ window.addEventListener("focus", () => {
     if (JOB.state === "running") pollJob();
     if ((ST.youtube || {}).syncing) ytWait(120, (y) => !y.syncing);
     setTimeout(() => webSync(), 1500);
+    pubPoll(); setInterval(pubPoll, 2000);
     // 0.2.23: kiểm tra bản mới trên GitHub (mỗi ngày tối đa một lần, app tự nhớ lần kiểm tra trước)
     setTimeout(async () => { await updCheck(false, true); if ((UPD.st || {}).state && UPD.st.state !== "idle" && UPD.st.state !== "error") updPoll(); else updAuto(); }, 4000);
     // Gần thời gian thực: khi app đang chạy, kéo thay đổi từ web và đẩy lịch nếu lịch đổi, nhịp theo webGap()

@@ -58,6 +58,21 @@ a:hover{text-decoration:underline}
 .empty{color:var(--muted);padding:30px;text-align:center}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;z-index:40;overflow:auto}
 .dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;width:min(760px,100%)}
+.dialog.wide{width:min(1080px,100%)}
+/* 0.3.0: chờ lên YouTube */
+#pub{margin-bottom:18px}#pub:empty{display:none}
+#pub h2{font-size:17px;margin:0}
+.pubrow{display:flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);margin-bottom:6px}
+.pubrow .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.pub-note{margin:8px 0;padding:8px 12px;border:1px solid var(--warn);border-radius:9px;font-size:13px}
+.pub-hist summary{cursor:pointer;color:var(--muted);font-size:13px;margin:4px 0 6px}
+.pub2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+@media (max-width:760px){.pub2{grid-template-columns:1fr}}
+.pub2>div{min-width:0}.pub2 h4{margin:0 0 6px!important;font-size:12px;color:var(--muted)}
+.pub2 .pt{font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;overflow-wrap:anywhere}
+.pub2 .pd{font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;height:min(420px,44vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.pub2 .del{background:rgba(255,92,108,.16)}.pub2 .add{background:rgba(62,207,142,.16)}
+.pd .del,.pd .add{margin:0 -10px;padding:0 10px}
 .dialog h2{margin:0 0 14px;font-size:17px}.dialog h4{margin:18px 0 8px}
 .kv{display:grid;grid-template-columns:190px 1fr;gap:10px 14px;align-items:center}
 .kv .row input{flex:1;min-width:220px}.kv>input{width:100%}

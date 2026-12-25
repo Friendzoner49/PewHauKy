@@ -141,7 +141,7 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Chưa nối YouTube thì bấm "Đã hẹn giờ" sau khi hẹn giờ trên YouTube Studio. Nối YouTube
      (mục 13) thì app tự đọc các ngày đã hẹn, kể cả khi bạn dời ngày trong Studio.
 
-13. NỐI THẲNG YOUTUBE (mới ở bản 0.2.7, tuỳ chọn, CHỈ ĐỌC)
+13. NỐI THẲNG YOUTUBE (mới ở bản 0.2.7, tuỳ chọn)
    - NÚT "QUÉT LẠI" (bản 0.2.8): một nút ở góc trên (cũng có ở đầu Lịch đăng) quét tất cả cùng
      lúc: lịch hẹn giờ trên YouTube, live mới của PewPew và PewPewGame (chỉ đọc 40 stream mới
      nhất mỗi kênh, lâu chưa quét thì tự đọc hết), danh sách phát của bạn, kênh của bạn (khi
@@ -159,8 +159,10 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Nối xong, mỗi lần mở app (hoặc bấm "Quét lại" ở Lịch đăng) app đọc 300 video mới nhất
      trên kênh của bạn, kể cả video riêng tư và hẹn giờ, rồi tự điền lịch. Bạn dời ngày trong
      YouTube Studio thì lịch trong app đổi theo.
-   - App chỉ có quyền ĐỌC (youtube.readonly). App không đăng, không sửa, không xoá gì trên
-     YouTube. Mã đăng nhập lưu trong youtube.json ở thư mục dữ liệu của app, trên máy bạn.
+   - Từ bản 0.3.0 app xin quyền youtube.force-ssl để tải phụ đề và thay tiêu đề, mô tả (mục 35).
+     App chỉ thay khi bạn xem bản cũ, bản mới rồi bấm nút; app không đăng, không xoá video. Kết nối
+     cũ chỉ có quyền đọc vẫn dùng được cho lịch đăng. Mã đăng nhập lưu trong youtube.json ở thư mục
+     dữ liệu của app, được Windows mã hoá, chỉ mở được bằng tài khoản Windows của bạn.
    - Cần làm một lần, trên máy tính (khoảng 10 phút, miễn phí):
      1) Mở console.cloud.google.com, đăng nhập Google. Tạo dự án mới, tên "PewPew Tracker".
         Ô Location/Parent resource để trống thì bấm Browse, chọn "No organization".
@@ -510,4 +512,24 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      trên kênh PewPew và PewPew Game trong 2 ngày trước và sau ngày ghi trên clip (ngày giờ Việt Nam, kênh,
      thời lượng, tiêu đề; bấm tiêu đề để mở trên YouTube). Buổi đúng ngày có nhãn "trùng ngày", ngày còn
      ước tính có dấu "?". Thời lượng clip ghi trong ngoặc để so với thời lượng buổi live.
+   - Trang web không đổi, không cần tải lên lại.
+
+35. BẢN 0.3.0: NỐI VỚI PEWHAUKY, THAY TIÊU ĐỀ VÀ TIMELINE TRÊN YOUTUBE
+   - Cần PewHauKy 0.6.0 trở lên trên cùng máy. Không dùng PewHauKy thì app chạy như cũ.
+   - LÀM MỘT LẦN: Cài đặt > Kết nối YouTube > "Nối lại YouTube", chọn kênh rồi bấm Cho phép. Google ghi
+     quyền này là xem, sửa và xoá video, vì Google không có quyền nào nhỏ hơn. App chỉ dùng để đọc lịch, tải
+     phụ đề, và thay tiêu đề, mô tả khi bạn bấm.
+   - PHỤ ĐỀ: PewHauKy cần phụ đề của video nào thì Tracker tải phụ đề tự động tiếng Việt của video đó, kể cả
+     video riêng tư hay hẹn giờ trên kênh bạn. Video chưa có phụ đề thì app hỏi lại sau 25 phút, rồi thưa dần.
+     Mỗi lần hỏi tốn 50 đơn vị hạn mức YouTube, tải về tốn 200 (mỗi ngày có 10.000 miễn phí).
+   - THAY TRÊN YOUTUBE: bấm "Đẩy sang Tracker" trong PewHauKy, Tracker hiện bảng tiêu đề và mô tả cũ, mới,
+     chỗ khác được tô màu. Chỉ khi bạn bấm "Thay trên YouTube" thì YouTube mới đổi. Bấm "Để sau" thì mục đó
+     nằm ở "Chờ lên YouTube" đầu trang.
+   - Mô tả đã có timeline thì app thay đúng khối đó; có dòng "Timeline:" thì chèn ngay dưới; chưa có thì thêm
+     vào cuối; mô tả trống thì dùng "Mẫu mô tả" trong Cài đặt. Các chữ khác, thẻ, danh mục, chế độ riêng tư,
+     giờ hẹn đăng và ảnh bìa giữ nguyên.
+   - App lưu bản cũ trước khi thay, rồi đọc lại YouTube để chắc đã đổi. Muốn trả lại: "Đã gửi lên YouTube" ở
+     đầu trang, bấm "Hoàn tác…".
+   - Lần đầu nên thử với một video riêng tư.
+   - Mã đăng nhập Google giờ được Windows mã hoá trên máy bạn.
    - Trang web không đổi, không cần tải lên lại.
