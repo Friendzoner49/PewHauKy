@@ -218,6 +218,7 @@ impl App {
             None => {
                 log(&format!("EXPORT DONE #{}: {}\n{how}", i.id, i.job.out));
                 i.st = St::Done;
+                self.tt.video = Some(i.job.out.clone());
             }
             Some(e) => {
                 let _ = std::fs::remove_file(part(&i.job.out));

@@ -15,7 +15,7 @@ pub fn win(ctx: &egui::Context, title: &str, w: f32, f: impl FnOnce(&mut Ui)) {
     m.show(ctx, |ui| { ui.set_width(w.min(ctx.screen_rect().width() - 60.0)); ui.label(bold(title).size(18.0)); ui.add_space(6.0); f(ui); });
 }
 pub fn main_btn(t: &str) -> Button<'static> { Button::new(bold(t).color(Color32::WHITE)).fill(th().acc).stroke(Stroke::NONE).min_size(vec2(112.0, 31.0)) }
-fn btn(t: &str) -> Button<'static> { Button::new(t.to_string()).min_size(vec2(84.0, 31.0)) }
+pub fn btn(t: &str) -> Button<'static> { Button::new(t.to_string()).min_size(vec2(84.0, 31.0)) }
 fn mbps(k: u32) -> String { format!("{:.1}", k as f64 / 1000.0).trim_end_matches(".0").dec() }
 
 pub fn draw(a: &mut App, ctx: &egui::Context) {
@@ -56,6 +56,7 @@ pub fn draw(a: &mut App, ctx: &egui::Context) {
             });
         });
     }
+    crate::tt::dialog(a, ctx);
     if a.confirm_close {
         let wait = a.queue_live().saturating_sub(1);
         win(ctx, t!("Đang xuất video"), 430.0, |ui| {

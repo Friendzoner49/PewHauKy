@@ -60,7 +60,13 @@ Muốn tự kiểm tra: Trợ giúp > Kiểm tra bản mới. Chỗ cắt, cài 
 Đang xuất video thì app chờ tới lúc bạn đóng app mới thay bản mới.
 
 TIMELINE & TIÊU ĐỀ
-Mở tab này, chọn thư mục đã cài skill timeline một lần, sau đó dán link video để làm tiêu đề và timeline bằng Claude Code.
+Tab này cần một bộ máy riêng cài trên máy, không đi kèm app. Chọn thư mục của bộ máy một lần (thư mục có file cong-app.json).
+1. Dán link YouTube, hoặc kéo file phụ đề .srt, .vtt vào cửa sổ, rồi bấm Làm timeline.
+2. App vừa xuất video xong thì tự điền file đó ở dòng Video đã xuất, để bộ máy biết phụ đề có khớp bản đã cắt không. Bấm Bỏ nếu là video khác.
+3. Chọn video trong danh sách, chọn một tiêu đề gợi ý hoặc tự sửa. Chữ tự lưu khi bạn ngừng gõ.
+4. Bấm mũi tên cạnh một mốc để nhảy tới đó trong video đang mở.
+5. Bấm Duyệt, rồi Chép cả hai để dán vào YouTube.
+Video chờ phụ đề hoặc chờ Claude được thử lại lúc mở app và mỗi 30 phút.
 
 CHƯA HỖ TRỢ
 Video quay dọc bằng điện thoại có cờ xoay hình. App sẽ báo khi mở file.

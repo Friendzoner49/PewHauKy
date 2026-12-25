@@ -72,7 +72,7 @@ The full list is in **Help > Keyboard shortcuts**.
 - Parts with chat are always encoded again. Parts without chat are copied only when format, size and frame rate match the export.
 - When the source is a low-bitrate AV1 or VP9 file, YouTube's recommended level can make the export several times larger than the source. Choose H.265, **−30%** or your own bitrate for a smaller file.
 - Videos shot on a phone with a rotation flag are not supported yet. The app says so when you open one.
-- The **Timeline & title** tab is optional. It needs [Claude Code](https://claude.com/claude-code) and a separate skill that is not part of this repository. Everything else works without it.
+- The **Timeline & title** tab is optional. It needs a separate engine, installed on your PC, that is not part of this repository. PewHauKy itself never talks to an AI service. Everything else works without the engine.
 
 ## Report a problem
 
@@ -94,7 +94,8 @@ For a test build on Linux, use `./build-deps.sh linux`, then `PEW_FFMPEG_LINUX=<
 | `export`, `queue`, `nhatky` | Export, background queue, log |
 | `chat`, `chatview`, `compose` | Reading and blending the live chat |
 | `player`, `audio`, `thumbs`, `wave`, `gl` | Preview |
-| `app`, `view`, `dialogs`, `keys`, `tt` | Interface, shortcuts, Timeline tab |
+| `app`, `view`, `dialogs`, `keys` | Interface and shortcuts |
+| `tt`, `bomay` | Timeline tab and the calls to its engine |
 | `theme`, `taskbar`, `update` | Colors, taskbar progress, updates |
 | `lang`, `lang_table` | Languages |
 

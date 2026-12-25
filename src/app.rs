@@ -93,7 +93,7 @@ pub enum Ev {
     ExportEnd(u64, Option<String>),
 }
 #[derive(Clone, Copy, PartialEq)]
-pub enum Pick { Video, Join, Chat, Project, SaveProject, Out, Ffmpeg, TtDir, Srt, Relink }
+pub enum Pick { Video, Join, Chat, Project, SaveProject, Out, Ffmpeg, TtDir, Srt, TtVideo, Relink }
 
 /// Video mới thêm vào đâu: ghép vào dự án đang mở, mở thành dự án mới, hay hỏi (khi kéo thả)
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -184,23 +184,22 @@ impl App {
         let out = AudioOut::open();
         out.set_volume(if set.muted { 0.0 } else { set.volume });
         let (tx, rx) = channel();
+        let tt = crate::tt::Tt::new(&ctx, &set.tt_dir);
         let mut a = App {
             player: Player::new(wake.clone(), out.clone()), out, thumbs: Thumbs::new(wake.clone()), wave: Wave::new(wake), gl: Default::default(), ctx, pr: Project::default(), undo: vec![], redo: vec![], set,
             chatviews: HashMap::new(), chat_tex: HashMap::new(), thumb_tex: HashMap::new(), frame_no: 0, loaded: None, cur: 0, pic: None, speed: 1.0, tab: Tab::Edit, side: Side::Cuts, sel_cut: None, sel_chat: None, zoom: None, jog: None, place_dirty: None, drag_chat: None,
             tx, rx, picking: false, loading: 0, found: vec![], msg: None, toast: None, hw: None, show_export: false, drives: vec![], pick_at: None, out_path: String::new(), overwrite_ok: None, q: Default::default(), show_queue: false, added: None, queued_sig: String::new(), add: Add::Join, ask_add: false, show_settings: false, show_help: false, show_update: false, fail_new: false, title: String::new(), logo: None, key_wait: None, key_note: None, tc_edit: None, off_edit: None,
-            saved_sig: String::new(), last_auto: Instant::now(), file_sig: String::new(), confirm_close: false, confirm_new: None, closing: false, tt: Default::default(), relink: None,
+            saved_sig: String::new(), last_auto: Instant::now(), file_sig: String::new(), confirm_close: false, confirm_new: None, closing: false, tt, relink: None,
         };
         a.probe_hw();
-        if let Some(p) = files.iter().find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("pewhauky")).unwrap_or(false)) {
-            a.open_project(&p.to_string_lossy());
-        } else if !files.is_empty() {
-            a.import(files, Add::New);
+        if files.iter().any(|p| !crate::tt::la_phu_de(p)) {
+            a.tha(files, Add::New);
         } else if let Some(p) = std::fs::read_to_string(data_dir().join("phien-truoc.json")).ok().and_then(|t| serde_json::from_str::<Project>(&t).ok()).filter(|p| !p.clips.is_empty()) {
             a.pr = p;
             a.file_sig = a.pr.file.clone().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
             a.sync_active();
-            a.say(t!("Đã mở lại phiên làm việc trước."));
-        }
+            if files.is_empty() { a.say(t!("Đã mở lại phiên làm việc trước.")); } else { a.tha(files, Add::New); }
+        } else if !files.is_empty() { a.tha(files, Add::New); }
         a.queue_load();
         crate::update::cleanup();
         if a.set.check_update { a.check_update(true); }
@@ -281,6 +280,7 @@ impl App {
                 Pick::Ffmpeg => d.add_filter("ffmpeg", &["exe"]).pick_file().into_iter().collect(),
                 Pick::TtDir => d.pick_folder().into_iter().collect(),
                 Pick::Srt => set(d, cdir).add_filter(t!("Phụ đề"), &["srt", "vtt"]).pick_file().into_iter().collect(),
+                Pick::TtVideo => set(d, cdir).add_filter(t!("Video"), &VIDEO_EXT).pick_file().into_iter().collect(),
             };
             let _ = tx.send(Ev::OpenDlg(k, r));
             c.request_repaint();
@@ -297,8 +297,9 @@ impl App {
             Pick::SaveProject => { self.pr.file = Some(if f.to_lowercase().ends_with(".pewhauky") { f } else { format!("{f}.pewhauky") }); self.save_project(); }
             Pick::Out => { self.out_path = f; self.overwrite_ok = Some(self.out_path.clone()); }
             Pick::Ffmpeg => { self.set.ffmpeg = f; self.save_settings(); self.probe_hw(); }
-            Pick::TtDir => { self.set.tt_dir = f; self.save_settings(); self.tt.reload(); }
-            Pick::Srt => { let r = crate::tt::srt(&self.set.tt_dir, &self.tt.link, Path::new(&f)); match r { Ok(m) => { self.say(m); self.tt.reload(); } Err(e) => self.alert(t!("Chưa chép được phụ đề"), e) } }
+            Pick::TtDir => { self.set.tt_dir = f; self.save_settings(); self.tt.doi(&self.set.tt_dir); }
+            Pick::Srt => self.tt.nguon(f),
+            Pick::TtVideo => self.tt.video = Some(f),
             Pick::Relink => {
                 if let Some((i, ch)) = self.relink.take() {
                     match (probe(&f), ch) {
@@ -522,7 +523,6 @@ impl App {
         self.player.load(want.clone(), info.as_ref().map(|i| i.ach > 0).unwrap_or(false), cur);
         self.thumbs.load(want.clone());
         self.wave.load(want.as_deref(), info.as_ref(), Some(data_dir().join("song-am")));
-        if let Some(id) = want.as_deref().and_then(|p| yt_id(&file_name(p))) { self.tt.suggest(&id); }
     }
     pub fn activate(&mut self, i: usize) { if i < self.pr.clips.len() && i != self.pr.active { self.stash(); self.pr.active = i; self.loaded = None; self.sync_active(); } }
     fn stash(&mut self) { let c = self.cur; if let Some(k) = self.pr.clip_mut() { k.cursor = c; } }
@@ -787,7 +787,17 @@ impl App {
         let s = (c - f * w).clamp(0.0, d - w);
         self.zoom = if w >= d * 0.999 { None } else { Some((s, s + w)) };
     }
-    pub fn modal(&self) -> bool { self.show_export || self.msg.is_some() || !self.found.is_empty() || self.show_settings || self.show_help || self.confirm_close || self.confirm_new.is_some() || self.show_queue || self.show_update || self.added.is_some() }
+    pub fn modal(&self) -> bool { self.show_export || self.msg.is_some() || !self.found.is_empty() || self.show_settings || self.show_help || self.confirm_close || self.confirm_new.is_some() || self.show_queue || self.show_update || self.added.is_some() || self.tt.hoi.is_some() }
+    /// file thả vào cửa sổ, hoặc mở app cùng file. Phụ đề thả vào đâu trong app cũng thành nguồn làm timeline.
+    fn tha(&mut self, mut f: Vec<PathBuf>, add: Add) {
+        if let Some(i) = f.iter().position(|p| crate::tt::la_phu_de(p)) {
+            self.tt.nguon(f[i].to_string_lossy().into_owned());
+            f.retain(|p| !crate::tt::la_phu_de(p));
+            if !self.modal() { self.open_tt(); }
+        }
+        if let Some(p) = f.iter().find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("pewhauky")).unwrap_or(false)) { let p = p.to_string_lossy().into_owned(); self.open_project(&p); } else if !f.is_empty() { self.import(f, add); }
+    }
+    pub fn open_tt(&mut self) { self.tab = Tab::Timeline; self.player.pause(); self.tt.reload(); }
 }
 /// Chat phải dài bằng video (cho lệch 1 giây vì làm tròn), nếu không trả về lời giải thích
 pub fn mismatch(v: &MediaInfo, c: &MediaInfo) -> Option<String> {
@@ -812,9 +822,7 @@ impl eframe::App for App {
         if self.set.auto_theme { ctx.request_repaint_after(std::time::Duration::from_secs(20)); }
         self.events();
         let drop: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
-        if !drop.is_empty() {
-            if let Some(p) = drop.iter().find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("pewhauky")).unwrap_or(false)) { let p = p.to_string_lossy().into_owned(); self.open_project(&p); } else { self.import(drop, Add::Ask); }
-        }
+        if !drop.is_empty() { self.tha(drop, Add::Ask); }
         self.keys(ctx);
         let (pic, ended) = self.player.tick();
         if self.player.playing() || ended { if let Some(p) = &pic { self.cur = p.us; } ctx.request_repaint(); }
@@ -824,6 +832,7 @@ impl eframe::App for App {
         self.wave.near(self.cur);
         self.wave.pause(self.player.playing());
         self.queue_tick();
+        crate::tt::tick(self, ctx);
         self.chatviews.retain(|k, _| self.pr.clips.get(self.pr.active).map(|c| c.chats.iter().any(|x| x.path == *k)).unwrap_or(false));
         crate::view::draw(self, ctx);
         crate::dialogs::draw(self, ctx);
@@ -838,6 +847,7 @@ impl eframe::App for App {
         }
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.tt.dong();
         self.queue_close();
         self.autosave(true);
         self.save_settings();

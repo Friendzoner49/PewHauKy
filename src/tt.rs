@@ -1,255 +1,614 @@
-//! Tab Timeline & tiêu đề, chuyển từ PewPew Tracker sang: đọc thư mục cài skill timeline-tieude-pewpew
-//! và production\timeline-tieu-de trong secondbrain. Việc duy nhất app ghi là chép phụ đề vào vao\<mã>.srt.
-use crate::theme::th;
+//! Tab Timeline & tiêu đề: đưa link hoặc phụ đề cho bộ máy cài riêng trên máy (bomay.rs), rồi xem, sửa và duyệt kết quả.
+//! The app is only the interface here. It never talks to an AI service by itself.
 use crate::app::*;
+use crate::bomay::{conf, moc, videos, BoMay, Conf, Hong, Nut, St, Video, Viec, O};
+use crate::dialogs::{btn, main_btn, win};
 use crate::lang::Tip;
+use crate::project::file_name;
+use crate::theme::th;
+use crate::util::{data_dir, hms, save_atomic};
 use crate::view::*;
 use eframe::egui::{self, *};
 use serde_json::Value;
-use std::collections::BTreeMap;
-use std::fs;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-const MAX_TEXT: u64 = 200 * 1024;
-#[derive(Default, Clone)]
-pub struct Vid { pub id: String, pub title: String, pub work: bool, pub draft: bool, pub transcript: bool, pub srt: Option<String>, pub saved: Option<String>, pub mtime: u64 }
+/// Một ô sửa được. `goc` là bản bộ máy đang giữ, khác `chu` tức là còn chỗ chưa lưu.
 #[derive(Default)]
-pub struct Status { pub err: Option<String>, pub vids: Vec<Vid>, pub claude: Option<PathBuf> }
+struct Truong { chu: String, goc: String, luc: Option<Instant>, gui: Option<String>, loi: Option<Hong>, focus: bool }
+impl Truong {
+    fn sua(&self) -> bool { self.chu != self.goc }
+    fn yen(&self) -> bool { !self.sua() && self.gui.is_none() }
+    fn go(&mut self) { self.luc = Some(Instant::now()); self.loi = None; }
+    /// nhận chữ mới của bộ máy, trừ khi đang gõ hoặc còn chỗ chưa lưu
+    fn nhan(&mut self, s: &str) { if self.yen() && !self.focus && self.chu != s { self.chu = s.into(); self.goc = s.into(); } }
+    fn luu(&mut self, ngay: bool) -> Option<String> {
+        if !self.sua() || self.gui.is_some() || self.loi.is_some() { return None; }
+        if !ngay && self.luc.map(|t| t.elapsed() < Duration::from_secs(2)).unwrap_or(false) { return None; }
+        self.gui = Some(self.chu.clone());
+        self.gui.clone()
+    }
+    fn xong(&mut self, chu: String, r: Result<(), Hong>) {
+        self.gui = None;
+        match r {
+            Ok(()) => self.goc = chu,
+            Err(h) if h.ma == "dang-ban" => self.luc = Some(Instant::now() + Duration::from_secs(3)),
+            Err(h) => if self.chu == chu { self.loi = Some(h) },
+        }
+    }
+}
 #[derive(Default)]
-pub struct Tt { pub link: String, pub auto: String, pub st: Option<Status>, pub at: Option<Instant>, pub view: Option<String>, pub text: Vec<(String, String)>, pub dir_edit: Option<String> }
+struct Sua { tieu_de: Truong, timeline: Truong }
+impl Sua {
+    fn o(&mut self, o: O) -> &mut Truong { match o { O::TieuDe => &mut self.tieu_de, O::Timeline => &mut self.timeline } }
+    fn yen(&self) -> bool { self.tieu_de.yen() && self.timeline.yen() }
+    fn hong(&self) -> bool { self.tieu_de.loi.is_some() || self.timeline.loi.is_some() }
+}
+type Nhap = (String, O, String, String);
+
+pub struct Tt {
+    bm: BoMay,
+    conf: Conf,
+    conf_at: Instant,
+    pub link: String,
+    /// file video đã xuất, để bộ máy biết phụ đề có khớp bản đã cắt không
+    pub video: Option<String>,
+    /// việc cần hỏi lại trước khi chạy, vì tốn thêm một lượt Claude
+    pub hoi: Option<Viec>,
+    ds: Option<Vec<Video>>,
+    ds_loi: Option<Hong>,
+    thieu: Option<Vec<String>>,
+    view: Option<String>,
+    sua: HashMap<String, Sua>,
+    /// lỗi gần nhất theo mã video, hoặc theo nguồn khi video chưa có trong danh sách
+    hong: HashMap<String, (Viec, Hong)>,
+    sau: Option<(String, Viec)>,
+    ten: HashMap<(String, String), String>,
+    ten_cho: HashSet<(String, String)>,
+    ngay: String,
+    dir_edit: Option<String>,
+    nhap: Vec<Nhap>,
+}
+pub fn la_phu_de(p: &Path) -> bool { p.extension().map(|e| e.eq_ignore_ascii_case("srt") || e.eq_ignore_ascii_case("vtt")).unwrap_or(false) }
+fn so_file() -> PathBuf { data_dir().join("timeline-nhap.json") }
 impl Tt {
-    pub fn reload(&mut self) { self.at = None; }
-    /// video đang mở có mã YouTube trong tên file: điền sẵn, trừ khi bạn đã gõ link khác
-    pub fn suggest(&mut self, id: &str) { if self.link.is_empty() || self.link == self.auto { self.auto = id.into(); self.link = id.into(); } }
-}
-fn valid_id(s: &str) -> bool { s.len() == 11 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') }
-pub fn video_id(s: &str) -> Option<String> {
-    let s = s.trim();
-    if valid_id(s) { return Some(s.into()); }
-    for k in ["v=", "youtu.be/", "/shorts/", "/live/", "/embed/"] {
-        if let Some(i) = s.find(k) { let id: String = s[i + k.len()..].chars().take(11).collect(); if valid_id(&id) { return Some(id); } }
-    }
-    None
-}
-fn root(dir: &str) -> Result<PathBuf, String> {
-    if dir.trim().is_empty() { return Err(t!("Chưa chọn thư mục cài skill timeline.").into()); }
-    let p = PathBuf::from(dir.trim());
-    if !p.join("scripts").join("lay-transcript.mjs").is_file() { return Err(t!("Thư mục này không phải thư mục cài skill timeline (không thấy scripts\\lay-transcript.mjs).").into()); }
-    Ok(p)
-}
-fn read_json(p: &Path) -> Value { fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or(Value::Null) }
-fn read_text(p: &Path) -> Option<String> {
-    let m = fs::metadata(p).ok()?;
-    if !m.is_file() || m.len() > MAX_TEXT { return None; }
-    fs::read_to_string(p).ok().map(|t| t.trim_start_matches('\u{feff}').trim().to_string()).filter(|t| !t.is_empty())
-}
-fn prod_dir(r: &Path) -> Option<PathBuf> { read_json(&r.join("cau-hinh.json"))["secondbrain"].as_str().map(|s| PathBuf::from(s).join("production").join("timeline-tieu-de")) }
-pub fn find_claude() -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd", "claude.bat"] } else { &["claude"] };
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    for v in ["USERPROFILE", "HOME"] { if let Some(h) = std::env::var_os(v) { dirs.push(PathBuf::from(&h).join(".local").join("bin")); } }
-    if let Some(a) = std::env::var_os("APPDATA") { dirs.push(PathBuf::from(a).join("npm")); }
-    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.is_file())
-}
-/// (ngày, mã) từ tên thư mục bản chốt
-fn saved_name(n: &str) -> Option<(&str, &str)> {
-    if n.len() != 22 || !n.is_ascii() { return None; }
-    let (d, id) = (&n[..10], &n[11..]);
-    if valid_id(id) && d.chars().all(|c| c.is_ascii_digit() || c == '-') { Some((d, id)) } else { None }
-}
-pub fn status(dir: &str) -> Status {
-    let claude = find_claude();
-    let r = match root(dir) { Ok(r) => r, Err(e) => return Status { err: Some(e), claude, ..Default::default() } };
-    let mut m: BTreeMap<String, Vid> = BTreeMap::new();
-    let list = |p: PathBuf| fs::read_dir(p).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect::<Vec<_>>();
-    for (n, p) in list(r.join("lam")) {
-        if !valid_id(&n) || !p.is_dir() { continue; }
-        let v = m.entry(n.clone()).or_default();
-        v.id = n;
-        v.work = true;
-        v.title = read_json(&p.join("info.json"))["tieuDe"].as_str().unwrap_or("").into();
-        v.draft = p.join("ban-nhap.md").is_file();
-        v.transcript = p.join("transcript.txt").is_file();
-        v.mtime = fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-    }
-    for (n, _) in list(r.join("vao")) {
-        let l = n.to_ascii_lowercase();
-        if (l.ends_with(".srt") || l.ends_with(".vtt")) && valid_id(&n[..n.len() - 4]) { let id = n[..n.len() - 4].to_string(); let v = m.entry(id.clone()).or_default(); v.id = id; v.srt = Some(n); }
-    }
-    if let Some(pd) = prod_dir(&r) {
-        for (n, p) in list(pd) {
-            if let (Some((d, id)), true) = (saved_name(&n), p.is_dir()) { let v = m.entry(id.into()).or_default(); v.id = id.into(); if v.saved.as_deref().map(|o| o < d).unwrap_or(true) { v.saved = Some(d.into()); } }
+    pub fn new(ctx: &egui::Context, dir: &str) -> Tt {
+        let c = ctx.clone();
+        let mut t = Tt { bm: BoMay::new(move || c.request_repaint()), conf: Conf::None, conf_at: Instant::now(), link: String::new(), video: None, hoi: None, ds: None, ds_loi: None, thieu: None, view: None, sua: HashMap::new(), hong: HashMap::new(), sau: None, ten: HashMap::new(), ten_cho: HashSet::new(), ngay: String::new(), dir_edit: None, nhap: vec![] };
+        if let Some((n, v)) = std::fs::read_to_string(so_file()).ok().and_then(|s| serde_json::from_str::<(Vec<Nhap>, Vec<Viec>)>(&s).ok()) {
+            t.nhap = n;
+            for v in v { if let Some(k) = v.id().map(String::from) { t.hong.insert(k, (v, Hong { ma: "dut".into(), loi: String::new() })); } }
         }
+        t.noi(dir);
+        t
     }
-    let mut vids: Vec<Vid> = m.into_values().collect();
-    vids.sort_by_key(|v| (std::cmp::Reverse(v.mtime), std::cmp::Reverse(v.saved.clone())));
-    Status { err: None, vids, claude }
-}
-/// (nhãn, nội dung): bản đã lưu trước, rồi tới bản nháp
-pub fn read(dir: &str, id: &str) -> Result<Vec<(String, String)>, String> {
-    let r = root(dir)?;
-    let id = video_id(id).ok_or(t!("Mã video không hợp lệ."))?;
-    let mut o = vec![];
-    let mut add = |t: String, x: Option<String>| if let Some(x) = x { o.push((t, x)); };
-    if let Some(pd) = prod_dir(&r) {
-        let best = fs::read_dir(&pd).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| saved_name(n).map(|x| x.1 == id).unwrap_or(false)).max();
-        if let Some(n) = best {
-            add(t!("Tiêu đề đã lưu ({})", &n[..10]), read_text(&pd.join(&n).join("tieu-de.txt")));
-            add(t!("Timeline đã lưu ({})", &n[..10]), read_text(&pd.join(&n).join("timeline.txt")));
-        }
+    fn noi(&mut self, dir: &str) {
+        self.bm.dir(dir);
+        self.conf = conf(dir);
+        self.conf_at = Instant::now();
+        if let Conf::Ok(_) = self.conf { self.bm.gui(Viec::KiemTra); self.bm.gui(Viec::Ds); self.bm.gui(Viec::LamTiep { tu_dong: true }); }
     }
-    let w = r.join("lam").join(&id);
-    add(t!("Bản nháp").into(), read_text(&w.join("ban-nhap.md")));
-    add(t!("Tiêu đề nháp").into(), read_text(&w.join("tieu-de.txt")));
-    add(t!("Timeline nháp").into(), read_text(&w.join("timeline.txt")));
-    Ok(o)
-}
-/// tên dự phòng chưa ai dùng, để không ghi đè bản cũ hơn
-fn keep_old(p: &Path) -> Result<(), String> {
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    for i in 1..1000 {
-        let to = p.with_file_name(if i == 1 { format!("{name}.cu") } else { format!("{name}.cu{i}") });
-        if !to.exists() { return fs::rename(p, &to).map_err(|e| t!("Không đổi tên được file cũ: {}", e)); }
+    /// đổi sang thư mục bộ máy khác
+    pub fn doi(&mut self, dir: &str) {
+        self.ds = None; self.ds_loi = None; self.thieu = None; self.view = None; self.sau = None; self.dir_edit = None;
+        self.sua.clear(); self.hong.clear(); self.ten.clear(); self.ten_cho.clear();
+        self.noi(dir);
     }
-    Err(t!("Quá nhiều bản cũ trong thư mục vao.").into())
+    pub fn reload(&mut self) { if let Conf::Ok(_) = self.conf { self.bm.gui(Viec::Ds); } }
+    pub fn nguon(&mut self, f: String) { self.link = f; }
+    fn thay(&mut self, v: Video) {
+        let l = self.ds.get_or_insert_with(Vec::new);
+        match l.iter_mut().find(|x| x.id == v.id) { Some(x) => *x = v, None => l.insert(0, v) }
+        l.retain(|v| v.st != St::BoQua);
+    }
+    fn co(&self, id: &str) -> bool { self.ds.as_ref().map(|l| l.iter().any(|v| v.id == id)).unwrap_or(false) }
+    /// gửi các chỗ chưa lưu của một video
+    fn luu(&mut self, id: &str, ngay: bool) {
+        let Some(s) = self.sua.get_mut(id) else { return };
+        for o in [O::TieuDe, O::Timeline] { if let Some(chu) = s.o(o).luu(ngay) { self.bm.gui(Viec::Luu { id: id.into(), o, chu }); } }
+    }
+    fn gui(&mut self, v: Viec) { if let Some(i) = v.id() { self.hong.remove(i); } self.bm.gui(v); }
+    pub fn dong(&mut self) {
+        for id in self.sua.keys().cloned().collect::<Vec<_>>() { self.luu(&id, true); }
+        let dang_do: Vec<Viec> = self.bm.het().into_iter().chain(self.hong.values().filter(|h| h.1.ma == "dut").map(|h| h.0.clone())).filter(|v| matches!(v, Viec::Lam { nguon, .. } if !self.co(nguon))).collect();
+        self.bm.dong(Duration::from_secs(6));
+        for (v, r) in self.bm.lay() { if let Viec::Luu { id, o, chu } = v { if let Some(s) = self.sua.get_mut(&id) { s.o(o).xong(chu, r.map(|_| ())); } } }
+        // chữ bộ máy chưa nhận thì giữ lại cho lần mở sau
+        let nhap: Vec<Nhap> = self.sua.iter().flat_map(|(id, s)| [(O::TieuDe, &s.tieu_de), (O::Timeline, &s.timeline)].into_iter().filter(|x| x.1.sua()).map(|(o, f)| (id.clone(), o, f.goc.clone(), f.chu.clone())).collect::<Vec<_>>()).chain(self.nhap.drain(..)).collect();
+        if nhap.is_empty() && dang_do.is_empty() { let _ = std::fs::remove_file(so_file()); } else { let _ = save_atomic(&so_file(), &serde_json::to_string(&(nhap, dang_do)).unwrap_or_default()); }
+    }
 }
-pub fn srt(dir: &str, link: &str, src: &Path) -> Result<String, String> {
-    let r = root(dir)?;
-    let id = video_id(link).ok_or(t!("Nhập link hoặc mã video trước."))?;
-    let ext = src.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    if ext != "srt" && ext != "vtt" { return Err(t!("Chỉ nhận file .srt hoặc .vtt.").into()); }
-    let m = fs::metadata(src).map_err(|_| t!("Không đọc được file đã chọn."))?;
-    if !m.is_file() || m.len() > 20 * 1024 * 1024 { return Err(t!("File phụ đề không hợp lệ hoặc quá lớn.").into()); }
-    let vao = r.join("vao");
-    fs::create_dir_all(&vao).map_err(|e| e.to_string())?;
-    let dst = vao.join(format!("{id}.{ext}"));
-    let other = vao.join(format!("{id}.{}", if ext == "srt" { "vtt" } else { "srt" }));
-    let old = dst.is_file();
-    // chép vào file tạm trước, để bản cũ vẫn còn nếu chép lỗi
-    let tmp = vao.join(format!("{id}.{ext}.tam"));
-    fs::copy(src, &tmp).map_err(|e| t!("Không chép được file: {}", e))?;
-    if other.is_file() { keep_old(&other)?; }
-    if old { keep_old(&dst)?; }
-    fs::rename(&tmp, &dst).map_err(|e| t!("Không chép được file: {}", e))?;
-    Ok(if old { t!("Đã thay file phụ đề, bản cũ được đổi tên thành .cu").into() } else { t!("Đã chép file phụ đề cho video này.").into() })
-}
-/// chỉ chữ không dấu để cửa sổ lệnh nào cũng hiểu đúng
-pub fn prompt(id: &str) -> String { format!("Dung skill timeline-tieude-pewpew: lam timeline, noi dung chinh va tieu de cho video https://www.youtube.com/watch?v={id}") }
-pub fn open(dir: &str, link: &str) -> Result<(), String> {
-    let r = root(dir)?;
-    let id = video_id(link).ok_or(t!("Link hoặc mã video không hợp lệ."))?;
-    let c = find_claude().ok_or(t!("Chưa thấy Claude Code trên máy này."))?;
-    launch(&r, &c, &prompt(&id), &id)
-}
-#[cfg(windows)]
-fn launch(dir: &Path, claude: &Path, prompt: &str, id: &str) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    let cl = claude.to_string_lossy();
-    if cl.contains('"') || prompt.contains('"') { return Err(t!("Đường dẫn không hợp lệ.").into()); }
-    // cửa sổ lệnh mới trong thư mục cài; cmd /k giữ cửa sổ khi Claude Code thoát
-    std::process::Command::new("cmd").current_dir(dir).creation_flags(0x0000_0010)
-        .raw_arg(format!("/k \"title Claude Code {id} & chcp 65001 >nul & \"{cl}\" \"{prompt}\"\"")).spawn().map_err(|e| t!("Không mở được cửa sổ lệnh: {}", e))?;
-    Ok(())
-}
-#[cfg(not(windows))]
-fn launch(dir: &Path, claude: &Path, prompt: &str, id: &str) -> Result<(), String> { crate::util::log(&format!("tt launch dir={} claude={} id={id} prompt={prompt}", dir.display(), claude.display())); Ok(()) }
 
-fn state(v: &Vid) -> (&'static str, Color32) {
-    if v.saved.is_some() { (t!("Đã lưu"), th().keep) } else if v.draft { (t!("Có bản nháp"), th().acc) } else if v.work { (t!("Đang làm"), th().warn) } else { (t!("Có phụ đề"), th().dim) }
-}
-pub fn draw(a: &mut App, ctx: &egui::Context) {
-    let stale = a.tt.at.map(|t| t.elapsed().as_secs() >= 8).unwrap_or(true);
-    if stale {
-        a.tt.st = Some(status(&a.set.tt_dir));
-        a.tt.at = Some(Instant::now());
-        if let Some(id) = &a.tt.view { a.tt.text = read(&a.set.tt_dir, id).unwrap_or_default(); }
+// ------------------------------------------------------------ chữ cho người dùng
+fn noi_loi(h: &Hong) -> String {
+    if crate::lang::code() == "vi" && !h.loi.trim().is_empty() && h.ma != "khong-chay" { return h.loi.clone(); }
+    match h.ma.as_str() {
+        "dut" => t!("Bộ máy dừng giữa chừng, bấm Thử lại.").into(),
+        "qua-lau" => t!("Bộ máy chạy quá lâu nên app đã dừng nó, bấm Thử lại.").into(),
+        "chua-cai" => t!("Chưa cài bộ máy làm timeline trên máy này").into(),
+        "can-cap-nhat" => t!("Bộ máy này mới hơn app. Hãy cập nhật PewHauKy.").into(),
+        "khong-chay" => t!("Không mở được bộ máy: {}", h.loi),
+        "link-sai" => t!("Link này không phải link video YouTube.").into(),
+        "nguon-sai" => t!("Chỉ nhận link YouTube, hoặc file .srt, .vtt.").into(),
+        "khong-thay-file" => t!("Không thấy file này nữa.").into(),
+        "khong-thay" => t!("Không thấy video này trong danh sách.").into(),
+        "ngay-sai" => t!("Ngày chưa đúng, hãy gõ dạng ngày/tháng/năm.").into(),
+        "da-co-chuong" => t!("Video này đã có timeline rồi.").into(),
+        "dang-ban" => t!("Bộ máy đang bận việc khác, thử lại sau ít phút.").into(),
+        "chua-xong" => t!("Video này chưa làm xong.").into(),
+        "timeline-sai" => t!("Timeline chưa đúng: mỗi dòng cần mốc giờ rồi tới chữ, mốc đầu là 00:00, mốc sau lớn hơn mốc trước.").into(),
+        "tieu-de-sai" => t!("Tiêu đề phải từ 1 đến 100 ký tự và không có dấu < >.").into(),
+        "trung" => t!("Video này đã có trong danh sách.").into(),
+        "thieu-cong-cu" => t!("Máy còn thiếu công cụ mà bộ máy cần.").into(),
+        "mat-mang" => t!("Không có mạng, thử lại sau.").into(),
+        _ if !h.loi.trim().is_empty() => h.loi.clone(),
+        m => t!("Bộ máy báo lỗi ({}).", m),
     }
-    ctx.request_repaint_after(std::time::Duration::from_secs(8));
-    CentralPanel::default().frame(egui::Frame::new().fill(th().bg).inner_margin(Margin::symmetric(16, 12))).show(ctx, |ui| {
-        let block = |ui: &mut Ui, f: &mut dyn FnMut(&mut Ui)| { egui::Frame::new().fill(th().card).corner_radius(12).stroke(Stroke::new(1.0_f32, th().line)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| { ui.set_min_width(ui.available_width()); f(ui) }); ui.add_space(8.0); };
-        let (err, claude) = a.tt.st.as_ref().map(|s| (s.err.clone(), s.claude.is_some())).unwrap_or((None, false));
-        if let Some(e) = err {
-            block(ui, &mut |ui| {
-                ui.label(bold(t!("Nối với skill timeline")));
-                ui.label(t!("Chọn thư mục đã cài skill timeline-tieude-pewpew, ví dụ C:\\Timeline."));
-                ui.horizontal(|ui| {
-                    let mut s = a.tt.dir_edit.clone().unwrap_or_else(|| a.set.tt_dir.clone());
-                    if ui.add(TextEdit::singleline(&mut s).margin(vec2(8.0, 5.0)).desired_width(420.0).hint_text("C:\\Timeline")).changed() { a.tt.dir_edit = Some(s.clone()); }
-                    if ui.button(t!("Chọn…")).tip(t!("Mở hộp thoại để chọn chỗ")).clicked() { a.pick(Pick::TtDir); }
-                    if ui.button(t!("Lưu")).tip(t!("Lưu thư mục này")).clicked() { a.set.tt_dir = s; a.tt.dir_edit = None; a.save_settings(); a.tt.reload(); }
-                });
-                if !a.set.tt_dir.is_empty() { ui.colored_label(th().bad, &e); }
-            });
-            return;
+}
+fn trang_thai(v: &Video) -> (String, Color32) {
+    let (s, c) = match v.st {
+        St::ChoLam => (t!("Đang chờ tới lượt"), th().dim),
+        St::CanNgay => (t!("Cho biết ngày livestream thật"), th().warn),
+        St::ChoPhuDe => (t!("YouTube chưa có phụ đề, sẽ thử lại"), th().warn),
+        St::ChoClaude => (t!("Claude hết lượt hoặc mất mạng, sẽ thử lại"), th().warn),
+        St::Loi => (t!("Chưa làm được"), th().bad),
+        St::CanXem => (t!("Xong nhưng cần xem lại"), th().warn),
+        St::SanSang => (t!("Xong, chờ bạn duyệt"), th().acc),
+        St::DaDuyet => (t!("Đã duyệt"), th().good),
+        St::DaDang => (t!("Đã lên YouTube"), th().good),
+        St::BoQua | St::La => (v.st_chu.as_str(), th().dim),
+    };
+    (s.into(), c)
+}
+fn nguon_sach(s: &str) -> String { s.trim().trim_matches('"').trim().into() }
+fn ten_nguon(s: &str) -> String { if s.contains("://") { s.into() } else { file_name(s) } }
+fn chu_dang(d: &crate::bomay::Dang) -> String {
+    if d.chu.is_empty() { t!("Đang mở bộ máy…").into() } else { d.chu.clone() }
+}
+
+// ------------------------------------------------------------ mỗi khung hình: nhận kết quả, tự lưu
+pub fn tick(a: &mut App, ctx: &egui::Context) {
+    for (v, r) in a.tt.bm.lay() { xong(a, v, r); }
+    let (here, modal) = (a.tab == Tab::Timeline, a.modal());
+    let tt = &mut a.tt;
+    if let Some(l) = &tt.ds {
+        for (id, o, goc, chu) in std::mem::take(&mut tt.nhap) {
+            // chữ gõ dở ở lần trước, chỉ dùng khi bộ máy vẫn giữ đúng bản mà bạn đã sửa
+            let Some(v) = l.iter().find(|v| v.id == id) else { continue };
+            if *(if o == O::TieuDe { &v.tieu_de } else { &v.timeline }) == goc { let f = tt.sua.entry(id).or_default().o(o); f.goc = goc; f.chu = chu; f.go(); }
         }
-        let vids = a.tt.st.as_ref().map(|s| s.vids.clone()).unwrap_or_default();
-        block(ui, &mut |ui| {
-            let id = video_id(&a.tt.link);
-            ui.horizontal(|ui| {
-                ui.label(bold("Video"));
-                let w = (ui.available_width() - 270.0).max(160.0);
-                ui.add(TextEdit::singleline(&mut a.tt.link).margin(vec2(8.0, 5.0)).desired_width(w - 16.0).hint_text(t!("Dán link hoặc mã video YouTube")));
-                if ui.add_enabled(id.is_some(), Button::new(t!("Chọn file .srt…"))).tip(t!("Dùng phụ đề có sẵn thay vì để Claude lấy từ YouTube")).clicked() { a.pick(Pick::Srt); }
-                if ui.add_enabled(id.is_some() && claude, Button::new(bold(t!("Mở Claude Code")).color(Color32::WHITE)).fill(th().acc)).tip(t!("Mở cửa sổ Claude Code và gõ sẵn yêu cầu cho video này")).clicked() { go(a, None); }
-            });
-            let v = id.as_ref().and_then(|i| vids.iter().find(|v| v.id == *i));
-            let t = if a.tt.link.trim().is_empty() { t!("Có file .srt thì chọn trước, không có thì Claude lấy phụ đề YouTube.").to_string() } else { match &id {
-                None => t!("Không nhận ra mã video trong link.").into(),
-                Some(i) => t!("Mã {}{}. {}", i, if *i == a.tt.auto { t!(" lấy từ tên video đang mở") } else { "" }, match v.and_then(|v| v.srt.as_ref()) { Some(s) => t!("Dùng file {}.", s), None => t!("Chưa có .srt, Claude sẽ lấy phụ đề YouTube.").into() }),
-            } };
-            ui.label(RichText::new(t).small().color(th().dim));
-            if !claude { ui.colored_label(th().warn, t!("Chưa thấy Claude Code trên máy này, nên chưa mở được từ đây.")); }
-        });
-        let h = ui.available_height() - 24.0;
-        ui.horizontal_top(|ui| {
-            let w = ui.available_width();
-            ui.allocate_ui_with_layout(vec2(w * 0.42, h), Layout::top_down(Align::Min), |ui| egui::Frame::new().fill(th().card).corner_radius(12).stroke(Stroke::new(1.0_f32, th().line)).inner_margin(Margin::symmetric(8, 10)).show(ui, |ui| {
-                ui.set_min_size(vec2(w * 0.42 - 24.0, h - 22.0));
-                ui.label(bold(t!("Đã làm và đang làm")));
-                ScrollArea::vertical().id_salt("ds").auto_shrink([false, false]).show(ui, |ui| {
-                    if vids.is_empty() { ui.label(RichText::new(t!("Chưa có video nào.")).color(th().dim)); }
-                    for v in vids.iter().take(80) {
-                        let on = a.tt.view.as_deref() == Some(&v.id);
-                        let (r, e) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-                        if on || e.hovered() { ui.painter().rect_filled(r, 7.0, if on { th().soft } else { th().hover }); }
-                        let (s, c) = state(v);
-                        let g = ui.painter().layout_no_wrap(s.into(), FontId::proportional(11.5), c);
-                        let gx = r.right() - g.size().x - 8.0;
-                        let t = if v.title.is_empty() { v.id.clone() } else { v.title.clone() };
-                        ui.painter().with_clip_rect(Rect::from_min_max(r.min, pos2(gx - 8.0, r.bottom()))).text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, t, FontId::proportional(13.0), th().ink);
-                        ui.painter().galley(pos2(gx, r.center().y - g.size().y / 2.0), g, c);
-                        let e = e.tip(&v.id);
-                        if e.clicked() { a.tt.view = Some(v.id.clone()); a.tt.link = v.id.clone(); a.tt.text = read(&a.set.tt_dir, &v.id).unwrap_or_default(); }
-                    }
-                });
-            }));
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), h), Layout::top_down(Align::Min), |ui| egui::Frame::new().fill(th().card).corner_radius(12).stroke(Stroke::new(1.0_f32, th().line)).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
-                ui.set_min_size(vec2(ui.available_width(), h - 22.0));
-                let Some(id) = a.tt.view.clone() else { ui.label(RichText::new(t!("Chọn một video bên trái để xem tiêu đề và timeline.")).color(th().dim)); return };
-                ui.horizontal(|ui| {
-                    ui.label(bold(vids.iter().find(|v| v.id == id).map(|v| v.title.clone()).filter(|t| !t.is_empty()).unwrap_or(id.clone())));
-                    if ui.add_enabled(claude, Button::new(t!("Mở Claude Code"))).tip(t!("Mở cửa sổ Claude Code và gõ sẵn yêu cầu cho video này")).clicked() { go(a, Some(&id)); }
-                });
-                ScrollArea::vertical().id_salt("nd").auto_shrink([false, false]).show(ui, |ui| {
-                    if a.tt.text.is_empty() { ui.label(RichText::new(t!("Chưa có kết quả nào cho video này.")).color(th().dim)); }
-                    let mut done = None;
-                    for (t, x) in &a.tt.text {
-                        ui.horizontal(|ui| { ui.label(bold(t.clone()).color(th().dim)); if ui.button(t!("Chép")).tip(t!("Chép nội dung để dán chỗ khác")).clicked() { ui.ctx().copy_text(x.clone()); done = Some(()); } });
-                        egui::Frame::new().fill(th().btn).corner_radius(8).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| { ui.set_min_width(ui.available_width()); ui.add(Label::new(x).selectable(true).wrap()); });
-                        ui.add_space(6.0);
-                    }
-                    if done.is_some() { a.say(t!("Đã chép.")); }
-                });
-            }));
-        });
+        for v in l { if let Some(s) = tt.sua.get_mut(&v.id) { s.tieu_de.nhan(&v.tieu_de); s.timeline.nhan(&v.timeline); } }
+    }
+    let mut cho = false;
+    for id in tt.sua.keys().cloned().collect::<Vec<_>>() {
+        let xem = here && !modal && tt.view.as_deref() == Some(&id);
+        let s = tt.sua.get_mut(&id).unwrap();
+        if !xem { s.tieu_de.focus = false; s.timeline.focus = false; if s.yen() { tt.sua.remove(&id); continue; } }
+        cho |= !s.yen();
+        tt.luu(&id, false);
+    }
+    // duyệt hay làm lại chỉ chạy khi mọi chỗ sửa của video đó đã lưu
+    if let Some((id, v)) = tt.sau.take() {
+        let s = tt.sua.get(&id);
+        if s.map(|s| s.hong()).unwrap_or(false) { a.say(t!("Hãy sửa chỗ đang báo đỏ trước.")); }
+        else if s.map(|s| s.yen()).unwrap_or(true) { tt.gui(v); }
+        else { tt.luu(&id, true); tt.sau = Some((id, v)); cho = true; }
+    }
+    if cho { ctx.request_repaint_after(Duration::from_millis(300)); }
+}
+fn xong(a: &mut App, viec: Viec, r: Result<Value, Hong>) {
+    let tt = &mut a.tt;
+    let mut noi = None;
+    match (viec, r) {
+        (Viec::KiemTra, Ok(d)) => tt.thieu = if d["lam_timeline_duoc"].as_bool() == Some(false) { Some(d["co"].as_object().map(|m| m.iter().filter(|x| x.1.as_bool() == Some(false)).map(|x| x.0.clone()).collect()).unwrap_or_default()) } else { None },
+        (Viec::KiemTra, Err(_)) => {}
+        (Viec::Ds, Ok(d)) => {
+            tt.ds = Some(videos(&d).into_iter().filter(|v| v.st != St::BoQua).collect());
+            tt.ds_loi = None;
+            if let Some(v) = &tt.view { if !tt.co(v) { tt.view = None; } }
+        }
+        (Viec::Ds, Err(h)) => tt.ds_loi = Some(h),
+        (Viec::Luu { id, o, chu }, r) => {
+            let r = r.map(|d| if let Some(v) = Video::of(&d) { tt.thay(v); });
+            if let Some(s) = tt.sua.get_mut(&id) { s.o(o).xong(chu, r); }
+        }
+        (Viec::TenHoi { id, nghe, dung }, r) => {
+            tt.ten_cho.remove(&(id.clone(), nghe.clone()));
+            match r {
+                Ok(d) => { tt.ten.remove(&(id, nghe)); if let Some(v) = Video::of(&d) { tt.thay(v); } }
+                Err(h) => { tt.hong.insert(id.clone(), (Viec::TenHoi { id, nghe, dung }, h)); }
+            }
+        }
+        (Viec::LamTiep { .. }, r) => {
+            let n = r.map(|d| d["da_chay"].as_array().map(|l| l.iter().filter(|x| matches!(St::of(x["trang_thai"].as_str().unwrap_or("")), St::SanSang | St::CanXem)).count()).unwrap_or(0)).unwrap_or(0);
+            if n > 0 { noi = Some(t!("Đã làm xong {} video đang chờ, mời bạn xem ở tab Timeline & tiêu đề.", n)); }
+        }
+        (Viec::Quet, Ok(d)) => {
+            let n = d["moi"].as_array().map(|l| l.len()).unwrap_or(0);
+            noi = Some(if d["lan_dau"].as_bool() == Some(true) { t!("Đã ghi nhận các video cũ trên kênh. Từ lần sau, video mới sẽ vào danh sách.").into() } else if n == 0 { t!("Kênh chưa có video mới.").into() } else { t!("Thấy {} video mới, đã đưa vào danh sách.", n) });
+        }
+        (Viec::Quet, Err(h)) => { tt.hong.insert(String::new(), (Viec::Quet, h)); }
+        (Viec::Lam { nguon, ngay, video, lam_lai: false }, Err(h)) if h.ma == "da-co-chuong" => tt.hoi = Some(Viec::Lam { nguon, ngay, video, lam_lai: true }),
+        (v @ (Viec::Lam { .. } | Viec::Duyet(_) | Viec::BoQua(_)), Err(h)) => { tt.hong.insert(v.id().unwrap_or("").into(), (v, h)); }
+        (v @ (Viec::Lam { .. } | Viec::Duyet(_) | Viec::BoQua(_)), Ok(d)) => {
+            let nguon = v.id().unwrap_or("").to_string();
+            let Some(m) = Video::of(&d) else { tt.hong.insert(nguon, (v, Hong { ma: "dut".into(), loi: String::new() })); return };
+            if let Viec::Lam { video, .. } = &v {
+                if m.id != nguon || !tt.co(&m.id) {
+                    tt.view = Some(m.id.clone());
+                    if nguon_sach(&tt.link) == nguon { tt.link.clear(); }
+                    if video.is_some() && tt.video == *video { tt.video = None; }
+                }
+                noi = Some(format!("{}: {}", short(m.ten_hien(), 50), trang_thai(&m).0));
+            }
+            if let Viec::Duyet(_) = v { noi = Some(t!("Đã duyệt.").into()); }
+            tt.thay(m);
+        }
+    }
+    if let Some(s) = noi { a.say(s); }
+}
+
+// ------------------------------------------------------------ vẽ
+enum Lam { Chay(Viec), Sau(String, Viec), Hoi(Viec), Chep(String), Nhay(i64), Pick(Pick), Mo(String), Doi(String) }
+pub fn dialog(a: &mut App, ctx: &egui::Context) {
+    let Some(v) = a.tt.hoi.clone() else { return };
+    let (mut ok, mut dong) = (false, ctx.input(|i| i.key_pressed(Key::Escape)));
+    win(ctx, t!("Làm lại từ đầu?"), 430.0, |ui| {
+        ui.label(t!("Video này đã có timeline và tiêu đề. Làm lại tốn thêm một lượt Claude, bản cũ vẫn được bộ máy giữ."));
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Skill: {}", a.set.tt_dir)).small().color(th().dim));
-            if ui.button(t!("Đổi thư mục")).tip(t!("Chọn thư mục skill khác")).clicked() { a.pick(Pick::TtDir); }
+            ok = ui.add(main_btn(chu_lam_lai())).tip(t!("Làm timeline và tiêu đề mới cho video này")).clicked();
+            dong |= ui.add(btn(t!("Giữ bản cũ"))).tip(t!("Đóng bảng này, không làm gì")).clicked();
         });
     });
+    if ok || dong { a.tt.hoi = None; }
+    if ok { if let Some(id) = v.id().map(String::from) { a.tt.sau = Some((id, v)); } }
 }
-fn go(a: &mut App, id: Option<&str>) {
-    let l = id.map(|s| s.to_string()).unwrap_or(a.tt.link.clone());
-    match open(&a.set.tt_dir, &l) { Ok(()) => { a.say(t!("Đã mở Claude Code ở cửa sổ riêng, gõ sẵn yêu cầu cho video này.")); a.tt.view = video_id(&l); a.tt.reload(); } Err(e) => a.alert(t!("Chưa mở được Claude Code"), e) }
+// tiếng Nga dùng chữ khác, vì "Làm lại" ở menu Sửa là lệnh ngược với hoàn tác
+fn chu_lam_lai() -> &'static str { if crate::lang::code() == "ru" { "Сделать заново" } else { t!("Làm lại") } }
+fn khung(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
+    egui::Frame::new().fill(th().card).corner_radius(12).stroke(Stroke::new(1.0_f32, th().line)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| { ui.set_min_width(ui.available_width()); f(ui) });
+    ui.add_space(8.0);
+}
+fn nho(s: impl Into<String>) -> RichText { RichText::new(s).small().color(th().dim) }
+fn chinh(s: &str) -> Button<'static> { Button::new(bold(s).color(Color32::WHITE)).fill(th().acc) }
+
+pub fn draw(a: &mut App, ctx: &egui::Context) {
+    // tự nhận ra khi bộ máy vừa được cài hoặc cập nhật
+    if a.tt.conf_at.elapsed() > Duration::from_secs(3) { a.tt.conf_at = Instant::now(); if conf(&a.set.tt_dir) != a.tt.conf { let d = a.set.tt_dir.clone(); a.tt.doi(&d); } }
+    ctx.request_repaint_after(Duration::from_secs(if a.tt.bm.dang().is_some() { 1 } else { 4 }));
+    let mut lam = vec![];
+    let dai = a.pr.out_dur();
+    let dir = a.set.tt_dir.clone();
+    let tt = &mut a.tt;
+    CentralPanel::default().frame(egui::Frame::new().fill(th().bg).inner_margin(Margin::symmetric(16, 12))).show(ctx, |ui| {
+        if !matches!(tt.conf, Conf::Ok(_)) { return chua_cai(tt, ui, &dir, &mut lam); }
+        khung(ui, |ui| nhap(tt, ui, &mut lam));
+        let h = ui.available_height() - 30.0;
+        ui.horizontal_top(|ui| {
+            let w = ui.available_width();
+            let lw = (w * 0.34).clamp(250.0, 440.0);
+            let f = || egui::Frame::new().fill(th().card).corner_radius(12).stroke(Stroke::new(1.0_f32, th().line)).inner_margin(Margin::symmetric(10, 10));
+            ui.allocate_ui_with_layout(vec2(lw, h), Layout::top_down(Align::Min), |ui| f().show(ui, |ui| { ui.set_min_size(vec2(lw - 22.0, h - 22.0)); danh_sach(tt, ui); }));
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), h), Layout::top_down(Align::Min), |ui| f().show(ui, |ui| { ui.set_min_size(vec2(ui.available_width(), h - 22.0)); chi_tiet(tt, ui, dai, &mut lam); }));
+        });
+        ui.horizontal(|ui| {
+            ui.label(nho(t!("Bộ máy: {}", short(&dir, 70))));
+            if ui.button(t!("Đổi thư mục")).tip(t!("Chọn thư mục bộ máy khác")).clicked() { lam.push(Lam::Pick(Pick::TtDir)); }
+        });
+    });
+    for l in lam {
+        match l {
+            Lam::Chay(v) => a.tt.gui(v),
+            Lam::Sau(id, v) => a.tt.sau = Some((id, v)),
+            Lam::Hoi(v) => a.tt.hoi = Some(v),
+            Lam::Chep(s) => { ctx.copy_text(s); a.say(t!("Đã chép.")); }
+            Lam::Nhay(t) => if let Some((i, t)) = a.pr.at_out(t) { a.activate(i); a.tab = Tab::Edit; a.seek(t, false); },
+            Lam::Pick(p) => a.pick(p),
+            Lam::Mo(id) => ctx.open_url(OpenUrl::new_tab(format!("https://www.youtube.com/watch?v={id}"))),
+            Lam::Doi(d) => { a.set.tt_dir = d; a.save_settings(); let d = a.set.tt_dir.clone(); a.tt.doi(&d); }
+        }
+    }
+}
+fn chua_cai(tt: &mut Tt, ui: &mut Ui, dir: &str, lam: &mut Vec<Lam>) {
+    khung(ui, |ui| {
+        if tt.conf == Conf::NewVer {
+            ui.label(bold(t!("Bộ máy này mới hơn app. Hãy cập nhật PewHauKy.")).size(16.0));
+            ui.label(t!("Vào Trợ giúp, bấm Kiểm tra bản mới."));
+        } else {
+            ui.label(bold(t!("Chưa cài bộ máy làm timeline trên máy này")).size(16.0));
+            ui.label(t!("Tab này cần một bộ máy riêng, không đi kèm app. Đã có thì chọn thư mục của nó, là thư mục chứa file cong-app.json."));
+            ui.label(nho(t!("Các phần cắt ghép và xuất video vẫn chạy bình thường khi không có bộ máy.")));
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let mut s = tt.dir_edit.clone().unwrap_or_else(|| dir.into());
+            let e = ui.add(TextEdit::singleline(&mut s).margin(vec2(8.0, 5.0)).desired_width(420.0).hint_text(t!("Thư mục bộ máy")));
+            if e.changed() { tt.dir_edit = Some(s.clone()); }
+            if ui.add(chinh(t!("Chọn thư mục…"))).tip(t!("Mở hộp thoại để chọn chỗ")).clicked() { lam.push(Lam::Pick(Pick::TtDir)); }
+            if tt.dir_edit.is_some() && (ui.button(t!("Lưu")).tip(t!("Lưu thư mục này")).clicked() || e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) { lam.push(Lam::Doi(s.trim().trim_matches('"').into())); }
+        });
+        if tt.conf == Conf::None && !dir.trim().is_empty() { ui.label(nho(t!("Thư mục đang chọn chưa có file cong-app.json."))); }
+    });
+}
+fn nhap(tt: &mut Tt, ui: &mut Ui, lam: &mut Vec<Lam>) {
+    let nguon = nguon_sach(&tt.link);
+    let dang = tt.bm.dang();
+    let ban = tt.bm.ban(&nguon);
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let ok = !nguon.is_empty() && !ban;
+            let b = ui.add_enabled(ok, if ok { chinh(t!("Làm timeline")) } else { Button::new(bold(t!("Làm timeline"))) }).tip(t!("Làm timeline và tiêu đề từ link hoặc phụ đề này"));
+            if ui.button(t!("Chọn file .srt…")).tip(t!("Chọn file phụ đề .srt hoặc .vtt, hoặc kéo thả file vào cửa sổ")).clicked() { lam.push(Lam::Pick(Pick::Srt)); }
+            let e = ui.add(TextEdit::singleline(&mut tt.link).margin(vec2(8.0, 5.0)).desired_width(ui.available_width() - 16.0).hint_text(t!("Dán link YouTube, hoặc thả file phụ đề .srt, .vtt vào đây")));
+            // dán rồi bấm Enter thật nhanh: lấy chữ sau khi ô đã nhận hết
+            let nguon = nguon_sach(&tt.link);
+            if !nguon.is_empty() && !tt.bm.ban(&nguon) && (b.clicked() || e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) { lam.push(Lam::Chay(Viec::Lam { nguon, ngay: None, video: tt.video.clone(), lam_lai: false })); }
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let q = tt.bm.het().contains(&Viec::Quet);
+            if ui.add_enabled(!q, Button::new(t!("Tìm video mới trên kênh"))).tip(t!("Xem kênh có video nào chưa làm timeline, rồi đưa vào danh sách")).clicked() { lam.push(Lam::Chay(Viec::Quet)); }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.label(RichText::new(t!("Video đã xuất:")).color(th().dim)).tip(t!("Bộ máy so độ dài video với phụ đề, để báo khi phụ đề là của bản chưa cắt"));
+                match tt.video.clone() {
+                    Some(v) => {
+                        let w = ((ui.available_width() - 190.0) / 7.5).clamp(12.0, 60.0) as usize;
+                        ui.label(short(&file_name(&v), w)).tip(&v);
+                        if ui.button(t!("Đổi…")).tip(t!("Chọn file video khác")).clicked() { lam.push(Lam::Pick(Pick::TtVideo)); }
+                        if ui.button(t!("Bỏ")).tip(t!("Không kèm file video")).clicked() { tt.video = None; }
+                    }
+                    None => { ui.label(nho(t!("không kèm"))); if ui.button(t!("Chọn…")).tip(t!("Chọn file video đã xuất, để bộ máy so độ dài với phụ đề")).clicked() { lam.push(Lam::Pick(Pick::TtVideo)); } }
+                }
+            });
+        });
+    });
+    if let Some(d) = &dang {
+        if !matches!(d.viec, Viec::LamTiep { tu_dong: true }) || !d.chu.is_empty() {
+            ui.horizontal(|ui| {
+                ui.add(Spinner::new().size(15.0).color(th().acc));
+                let ten = match &d.viec {
+                    Viec::Lam { nguon, .. } | Viec::Duyet(nguon) => tt.ds.iter().flatten().find(|v| v.id == *nguon).map(|v| v.ten_hien().to_string()).unwrap_or_else(|| ten_nguon(nguon)),
+                    Viec::Quet => t!("Tìm video mới trên kênh").into(),
+                    _ => t!("Các video đang chờ").into(),
+                };
+                ui.label(bold(short(&ten, 46)));
+                ui.label(chu_dang(d));
+                ui.label(nho(hms(d.luc.elapsed().as_secs() as i64 * 1_000_000)));
+                let n = tt.bm.cho();
+                if n > 0 { ui.label(nho(t!("Còn {} việc chờ tới lượt.", n))); }
+            });
+        }
+    }
+    let ds: HashSet<&str> = tt.ds.iter().flatten().map(|v| v.id.as_str()).collect();
+    let mut bo = None;
+    let mut l: Vec<_> = tt.hong.iter().filter(|x| !ds.contains(x.0.as_str())).collect();
+    l.sort_by_key(|x| x.0);
+    for (k, (v, h)) in l {
+        ui.horizontal_wrapped(|ui| {
+            if !k.is_empty() { ui.label(bold(short(&ten_nguon(k), 46))).tip(k); }
+            ui.colored_label(th().bad, noi_loi(h));
+            if ui.button(t!("Thử lại")).tip(t!("Chạy lại việc này, phần đã xong không làm lại")).clicked() { lam.push(Lam::Chay(v.clone())); }
+            if ui.button(t!("Bỏ")).tip(t!("Ẩn dòng báo lỗi này")).clicked() { bo = Some(k.clone()); }
+        });
+    }
+    if let Some(k) = bo { tt.hong.remove(&k); }
+    if let Some(l) = &tt.thieu { ui.colored_label(th().warn, format!("{} {}", t!("Máy còn thiếu công cụ mà bộ máy cần."), l.join(", "))); }
+}
+fn danh_sach(tt: &mut Tt, ui: &mut Ui) {
+    ui.horizontal(|ui| { ui.label(bold(t!("Danh sách video"))); if let Some(l) = &tt.ds { ui.label(nho(l.len().to_string())); } });
+    if let Some(h) = &tt.ds_loi {
+        ui.colored_label(th().bad, noi_loi(h));
+        if ui.button(t!("Thử lại")).tip(t!("Đọc lại danh sách")).clicked() { tt.bm.gui(Viec::Ds); }
+    }
+    ScrollArea::vertical().id_salt("ds").auto_shrink([false, false]).show(ui, |ui| {
+        let Some(l) = &tt.ds else { if tt.ds_loi.is_none() { ui.label(nho(t!("Đang đọc danh sách…"))); } return };
+        if l.is_empty() { ui.label(RichText::new(t!("Chưa có video nào.")).color(th().dim)); }
+        for v in l {
+            let on = tt.view.as_deref() == Some(&v.id);
+            let (r, e) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+            if !ui.is_rect_visible(r) { continue; }
+            if on || e.hovered() { ui.painter().rect_filled(r, 8.0, if on { th().soft } else { th().hover }); }
+            let (s, c) = if tt.bm.ban(&v.id) { (t!("Đang làm…").to_string(), th().acc) } else if tt.sua.get(&v.id).map(|s| s.hong()).unwrap_or(false) { (t!("Có chỗ chưa lưu được").to_string(), th().bad) } else { trang_thai(v) };
+            let p = ui.painter().with_clip_rect(r.shrink2(vec2(8.0, 0.0)));
+            p.text(pos2(r.left() + 8.0, r.top() + 15.0), Align2::LEFT_CENTER, short(v.ten_hien(), (r.width() / 6.6) as usize), FontId::proportional(13.0), th().ink);
+            let d = if v.do_dai > 0.0 { hms((v.do_dai * 1e6) as i64) } else { String::new() };
+            let g = p.layout_no_wrap(d, FontId::proportional(11.5), th().dim);
+            let x = r.right() - 8.0 - g.size().x;
+            p.galley(pos2(x, r.top() + 32.0 - g.size().y / 2.0), g, th().dim);
+            p.with_clip_rect(Rect::from_min_max(r.min + vec2(8.0, 0.0), pos2(x - 6.0, r.bottom()))).text(pos2(r.left() + 8.0, r.top() + 32.0), Align2::LEFT_CENTER, s, FontId::proportional(11.5), c);
+            if e.tip(v.ten_hien()).clicked() && !on { tt.view = Some(v.id.clone()); tt.ngay.clear(); }
+        }
+    });
+}
+fn chi_tiet(tt: &mut Tt, ui: &mut Ui, dai: i64, lam: &mut Vec<Lam>) {
+    let Some(v) = tt.view.as_ref().and_then(|id| tt.ds.iter().flatten().find(|v| v.id == *id)).cloned() else {
+        ui.label(RichText::new(t!("Chọn một video bên trái để xem tiêu đề và timeline.")).color(th().dim));
+        return;
+    };
+    let id = v.id.clone();
+    let ban = tt.bm.ban(&id) || tt.sau.as_ref().map(|s| s.0 == id).unwrap_or(false);
+    let s = tt.sua.entry(id.clone()).or_insert_with(|| Sua { tieu_de: Truong { chu: v.tieu_de.clone(), goc: v.tieu_de.clone(), ..Default::default() }, timeline: Truong { chu: v.timeline.clone(), goc: v.timeline.clone(), ..Default::default() } });
+    let lai = |lam_lai: bool| Viec::Lam { nguon: id.clone(), ngay: None, video: None, lam_lai };
+    ScrollArea::vertical().id_salt(("nd", &id)).auto_shrink([false, false]).show(ui, |ui| {
+        ui.set_max_width(ui.available_width() - 8.0);
+        ui.add(Label::new(bold(if v.goc.trim().is_empty() { v.ten_hien() } else { &v.goc }).size(15.0)).wrap());
+        let (st, c) = trang_thai(&v);
+        ui.horizontal_wrapped(|ui| {
+            if tt.bm.ban(&id) { ui.add(Spinner::new().size(13.0).color(th().acc)); ui.colored_label(th().acc, t!("Đang làm…")); } else { ui.label(bold(st).color(c)); }
+            if v.do_dai > 0.0 { ui.label(nho(hms((v.do_dai * 1e6) as i64))); }
+            if !v.loai.is_empty() { ui.label(nho(&v.loai)); }
+        });
+        if v.st == St::Loi && !v.loi.is_empty() { ui.colored_label(th().bad, &v.loi); }
+        if v.st == St::CanXem { for c in &v.canh_bao { ui.horizontal_wrapped(|ui| { ui.colored_label(th().warn, "•"); ui.label(c); }); } }
+        if let Some((w, h)) = tt.hong.get(&id) {
+            let mut bo = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(th().bad, noi_loi(h));
+                if h.ma == "dut" || h.ma == "qua-lau" || h.ma == "dang-ban" || h.ma == "mat-mang" { if ui.button(t!("Thử lại")).tip(t!("Chạy lại việc này, phần đã xong không làm lại")).clicked() { lam.push(Lam::Chay(w.clone())); } }
+                bo = ui.button(t!("Bỏ")).tip(t!("Ẩn dòng báo lỗi này")).clicked();
+            });
+            if bo { tt.hong.remove(&id); }
+        }
+        ui.add_space(2.0);
+        ui.add_enabled_ui(!ban, |ui| ui.horizontal_wrapped(|ui| for n in v.st.nut() { match n {
+            Nut::LamNgay => if ui.add(chinh(t!("Làm ngay"))).tip(t!("Làm timeline và tiêu đề cho video này")).clicked() { lam.push(Lam::Chay(lai(false))); },
+            Nut::BoQua => if ui.button(t!("Bỏ qua")).tip(t!("Không làm video này, ẩn khỏi danh sách")).clicked() { lam.push(Lam::Chay(Viec::BoQua(id.clone()))); },
+            Nut::Ngay => {
+                let e = ui.add(TextEdit::singleline(&mut tt.ngay).margin(vec2(8.0, 5.0)).desired_width(130.0).hint_text(t!("ngày/tháng/năm")));
+                let ok = !tt.ngay.trim().is_empty();
+                if (ui.add_enabled(ok, if ok { chinh(t!("Làm tiếp")) } else { Button::new(t!("Làm tiếp")) }).tip(t!("Làm timeline và tiêu đề với ngày này")).clicked() || e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) && ok { lam.push(Lam::Chay(Viec::Lam { nguon: id.clone(), ngay: Some(tt.ngay.trim().into()), video: None, lam_lai: false })); }
+            }
+            Nut::ThuLai => if ui.add(chinh(t!("Thử lại"))).tip(t!("Chạy lại việc này, phần đã xong không làm lại")).clicked() { lam.push(Lam::Chay(lai(false))); },
+            Nut::DungFile => if ui.button(t!("Dùng file phụ đề")).tip(t!("Chọn file .srt hoặc .vtt để làm, không chờ YouTube nữa")).clicked() { lam.push(Lam::Pick(Pick::Srt)); },
+            Nut::Duyet => {
+                let ok = !s.hong();
+                if ui.add_enabled(ok, if ok { chinh(t!("Duyệt")) } else { Button::new(t!("Duyệt")) }).tip(if ok { t!("Đồng ý với tiêu đề và timeline này") } else { t!("Hãy sửa chỗ đang báo đỏ trước.") }).clicked() { lam.push(Lam::Sau(id.clone(), Viec::Duyet(id.clone()))); }
+            }
+            Nut::LamLai => if ui.button(chu_lam_lai()).tip(t!("Làm timeline và tiêu đề mới, tốn thêm một lượt Claude")).clicked() { lam.push(Lam::Hoi(lai(true))); },
+            Nut::Chep => if ui.add(chinh(t!("Chép cả hai"))).tip(t!("Chép tiêu đề và timeline để dán vào YouTube")).clicked() { lam.push(Lam::Chep(format!("{}\n\n{}", s.tieu_de.chu.trim(), s.timeline.chu.trim()))); },
+            Nut::MoVideo => if let Some(y) = v.youtube_id.as_ref().filter(|y| y.len() == 11 && y.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) { if ui.add(chinh(t!("Mở video"))).tip(t!("Mở video trên YouTube trong trình duyệt")).clicked() { lam.push(Lam::Mo(y.clone())); } },
+        } }));
+        if !matches!(v.st, St::CanXem | St::SanSang | St::DaDuyet | St::DaDang) && v.tieu_de.is_empty() && v.timeline.is_empty() { return; }
+        ui.add_space(6.0);
+        if !v.ten.is_empty() { ten_hoi(&mut tt.ten, &mut tt.ten_cho, ui, &v, ban, lam); }
+        ui.add_enabled_ui(!ban, |ui| {
+            tieu_de(&mut s.tieu_de, ui, &v, lam);
+            ui.add_space(8.0);
+            timeline(&mut s.timeline, ui, dai, lam);
+        });
+        if !v.y.is_empty() {
+            ui.add_space(8.0);
+            ui.label(bold(t!("Ý nổi bật"))).tip(t!("Để nghĩ chữ cho ảnh bìa"));
+            for y in &v.y {
+                ui.horizontal_wrapped(|ui| {
+                    if !y.moc.is_empty() { nut_moc(ui, &y.moc, y.giay as i64, dai, lam); }
+                    ui.label(&y.chu);
+                    if !y.goi_y.is_empty() { ui.label(bold(&y.goi_y).color(th().acc2)).tip(t!("Gợi ý chữ cho ảnh bìa")); }
+                });
+            }
+        }
+        ui.add_space(6.0);
+    });
+    let luu = ui.data_mut(|d| d.remove_temp::<bool>(Id::new("tt-luu"))).unwrap_or(false);
+    if luu { tt.luu(&id, true); }
+}
+fn luu_ngay(ui: &Ui) { ui.data_mut(|d| d.insert_temp(Id::new("tt-luu"), true)); }
+fn tinh_trang(f: &Truong, ui: &mut Ui) { if f.loi.is_none() && !f.yen() { ui.label(nho(if f.gui.is_some() { t!("Đang lưu…") } else { t!("Chưa lưu") })); } else if f.yen() && f.luc.is_some() { ui.label(nho(t!("Đã lưu"))); } }
+fn bao_loi(f: &mut Truong, ui: &mut Ui) {
+    let Some(h) = f.loi.clone() else { return };
+    ui.horizontal_wrapped(|ui| {
+        ui.colored_label(th().bad, noi_loi(&h));
+        ui.label(nho(t!("Chữ bạn gõ vẫn còn, chưa lưu.")));
+        if ui.button(t!("Lưu lại")).tip(t!("Thử lưu chữ này lần nữa")).clicked() { f.loi = None; luu_ngay(ui); }
+    });
+}
+fn go(f: &mut Truong, e: &Response, ui: &Ui) {
+    if e.changed() { f.go(); }
+    f.focus = e.has_focus();
+    if e.lost_focus() { luu_ngay(ui); }
+}
+fn ten_hoi(ten: &mut HashMap<(String, String), String>, cho: &mut HashSet<(String, String)>, ui: &mut Ui, v: &Video, ban: bool, lam: &mut Vec<Lam>) {
+    egui::Frame::new().fill(th().soft).corner_radius(10).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.label(bold(t!("Tên này viết đúng chưa?")));
+        for t in &v.ten {
+            let k = (v.id.clone(), t.nghe.clone());
+            let doi = cho.contains(&k);
+            ui.push_id(&t.nghe, |ui| ui.add_enabled_ui(!doi && !ban, |ui| ui.horizontal(|ui| {
+                ui.label(if t.moc.is_empty() { t.nghe.clone() } else { format!("{} ({})", t.nghe, t.moc) });
+                let b = ten.entry(k.clone()).or_insert_with(|| t.dung.clone());
+                ui.add(TextEdit::singleline(b).margin(vec2(8.0, 5.0)).desired_width(190.0).hint_text(t!("Tên viết đúng")));
+                let g = |dung: &str| Lam::Chay(Viec::TenHoi { id: v.id.clone(), nghe: t.nghe.clone(), dung: dung.into() });
+                let ok = !b.trim().is_empty();
+                let mut gui = None;
+                if ui.add_enabled(ok, Button::new(t!("Đúng"))).tip(t!("Sửa tên này trong tiêu đề, timeline, và nhớ cho video sau")).clicked() { gui = Some(g(b.trim())); }
+                if ui.button(t!("Bỏ qua")).tip(t!("Giữ nguyên, không hỏi lại tên này")).clicked() { gui = Some(g("")); }
+                // chữ đang sửa phải lưu trước, vì bộ máy sẽ thay tên trong tiêu đề và timeline
+                if let Some(x) = gui { luu_ngay(ui); cho.insert(k.clone()); lam.push(x); }
+            })));
+        }
+    });
+    ui.add_space(8.0);
+}
+fn tieu_de(f: &mut Truong, ui: &mut Ui, v: &Video, lam: &mut Vec<Lam>) {
+    ui.horizontal(|ui| {
+        ui.label(bold(t!("Tiêu đề")));
+        let n = f.chu.chars().count();
+        ui.label(RichText::new(format!("{n}/100")).small().color(if n > 100 || n == 0 { th().bad } else { th().dim })).tip(t!("YouTube nhận tối đa 100 ký tự"));
+        tinh_trang(f, ui);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| if ui.button(t!("Chép tiêu đề")).tip(t!("Chép tiêu đề để dán chỗ khác")).clicked() { lam.push(Lam::Chep(f.chu.clone())); });
+    });
+    for g in &v.goi_y {
+        let on = f.chu == *g;
+        let w = ui.available_width();
+        let e = ui.add(Button::new(RichText::new(g).color(th().ink)).wrap().min_size(vec2(w, 28.0)).fill(if on { th().soft } else { th().btn }).stroke(Stroke::new(1.0_f32, if on { th().acc } else { th().line }))).tip(t!("Dùng gợi ý này"));
+        if e.clicked() && !on { f.chu = g.clone(); f.go(); luu_ngay(ui); }
+    }
+    let e = ui.add(TextEdit::singleline(&mut f.chu).id_salt(("td", &v.id)).margin(vec2(8.0, 6.0)).desired_width(ui.available_width() - 16.0));
+    go(f, &e, ui);
+    bao_loi(f, ui);
+}
+fn nut_moc(ui: &mut Ui, chu: &str, giay: i64, dai: i64, lam: &mut Vec<Lam>) {
+    let t = giay * 1_000_000;
+    if giay >= 0 && t < dai { if ui.add(Button::new(RichText::new(chu).color(th().acc2)).small()).tip(t!("Nhảy tới {} trong video đang mở", chu)).clicked() { lam.push(Lam::Nhay(t)); } } else { ui.label(RichText::new(chu).color(th().dim)); }
+}
+fn timeline(f: &mut Truong, ui: &mut Ui, dai: i64, lam: &mut Vec<Lam>) {
+    ui.horizontal(|ui| {
+        ui.label(bold(if crate::lang::code() == "ru" { "Таймлайн" } else { "Timeline" }));
+        ui.label(nho(if dai > 0 { t!("Bấm mũi tên cạnh một mốc để nhảy tới đó trong video đang mở") } else { t!("Mở video trong app thì bấm được vào mốc để nhảy tới đó") }));
+        tinh_trang(f, ui);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| if ui.button(t!("Chép timeline")).tip(t!("Chép timeline để dán chỗ khác")).clicked() { lam.push(Lam::Chep(f.chu.clone())); });
+    });
+    let x = ui.cursor().left();
+    let o = ui.horizontal_top(|ui| {
+        if dai > 0 { ui.add_space(26.0); }
+        TextEdit::multiline(&mut f.chu).id_salt("tl").margin(vec2(8.0, 6.0)).desired_rows(8).desired_width(ui.available_width() - 16.0).show(ui)
+    }).inner;
+    go(f, &o.response, ui);
+    let mut dau = true;
+    for (i, r) in o.galley.rows.iter().enumerate() {
+        if dau {
+            let l: String = r.glyphs.iter().map(|g| g.chr).collect();
+            if let Some(m) = moc(&l).filter(|m| m * 1_000_000 < dai) {
+                let y = o.galley_pos.y + r.rect.center().y;
+                let q = Rect::from_center_size(pos2(x + 12.0, y), vec2(22.0, r.rect.height().max(18.0)));
+                let e = ui.interact(q, ui.id().with(("moc", i)), Sense::click());
+                if e.hovered() { ui.painter().rect_filled(q, 5.0, th().hover); }
+                icon(ui.painter(), Rect::from_center_size(q.center(), vec2(15.0, 15.0)), Ic::Play, if e.hovered() { th().acc } else { th().dim });
+                if e.tip(t!("Nhảy tới {} trong video đang mở", hms(m * 1_000_000))).clicked() { lam.push(Lam::Nhay(m * 1_000_000)); }
+            }
+        }
+        dau = r.ends_with_newline;
+    }
+    bao_loi(f, ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tu_luu() {
+        let mut f = Truong { chu: "a".into(), goc: "a".into(), ..Default::default() };
+        assert_eq!(f.luu(true), None);
+        f.chu = "ab".into(); f.go();
+        assert_eq!(f.luu(false), None); // vừa gõ xong, chưa lưu
+        f.nhan("khác"); assert_eq!(f.chu, "ab"); // còn chỗ chưa lưu thì không bị chép đè
+        assert_eq!(f.luu(true).as_deref(), Some("ab"));
+        assert_eq!(f.luu(true), None); // đang gửi
+        // gõ tiếp trong lúc đang lưu: bản cũ bị từ chối cũng không báo, chờ lưu bản mới
+        f.chu = "abc".into(); f.go();
+        f.xong("ab".into(), Err(Hong { ma: "tieu-de-sai".into(), loi: "x".into() }));
+        assert!(f.loi.is_none() && f.luu(true).as_deref() == Some("abc"));
+        f.xong("abc".into(), Err(Hong { ma: "tieu-de-sai".into(), loi: "x".into() }));
+        assert!(f.loi.is_some() && f.luu(true).is_none() && f.chu == "abc"); // giữ nguyên chữ, không gửi lại mãi
+        f.chu = "ac".into(); f.go();
+        let g = f.luu(true).unwrap();
+        f.xong(g, Ok(()));
+        assert!(f.yen());
+        f.nhan("AC"); assert_eq!((f.chu.as_str(), f.goc.as_str()), ("AC", "AC"));
+        f.focus = true; f.nhan("đổi"); assert_eq!(f.chu, "AC"); // đang đặt con trỏ thì không đổi chữ
+    }
 }

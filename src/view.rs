@@ -267,8 +267,8 @@ fn menu(a: &mut App, ctx: &egui::Context) {
             });
             ui.menu_button(t!("Ngôn ngữ"), |ui| lang_items(a, ui)).response.tip(t!("Đổi ngôn ngữ của app"));
             ui.add_space(10.0);
-            let tabs = [(Tab::Edit, t!("Cắt ghép"), t!("Màn hình cắt và ghép video")), (Tab::Timeline, t!("Timeline & tiêu đề"), t!("Làm timeline và tiêu đề YouTube bằng Claude Code"))];
-            if let Some(i) = segments(ui, tabs.iter().map(|t| (a.tab == t.0, t.1.to_string(), t.2)).collect(), 13.5, 28.0) { a.tab = tabs[i].0; if a.tab == Tab::Timeline { a.player.pause(); a.tt.reload(); } }
+            let tabs = [(Tab::Edit, t!("Cắt ghép"), t!("Màn hình cắt và ghép video")), (Tab::Timeline, t!("Timeline & tiêu đề"), t!("Làm timeline và tiêu đề YouTube từ phụ đề"))];
+            if let Some(i) = segments(ui, tabs.iter().map(|t| (a.tab == t.0, t.1.to_string(), t.2)).collect(), 13.5, 28.0) { if tabs[i].0 == Tab::Timeline { a.open_tt(); } else { a.tab = tabs[i].0; } }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // nút sáng / tối: hình cho biết bấm vào thì sang màu nào
                 let l = a.set.light;

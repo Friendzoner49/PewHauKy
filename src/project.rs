@@ -256,6 +256,13 @@ impl Project {
     pub fn clip(&self) -> Option<&Clip> { self.clips.get(self.active) }
     pub fn clip_mut(&mut self) -> Option<&mut Clip> { self.clips.get_mut(self.active) }
     pub fn out_dur(&self) -> i64 { self.clips.iter().map(|c| c.out_dur()).sum() }
+    /// thời điểm t của video xuất nằm ở video nguồn nào, chỗ nào
+    pub fn at_out(&self, mut t: i64) -> Option<(usize, i64)> {
+        for (i, c) in self.clips.iter().enumerate() {
+            for (a, b) in c.keeps() { if t < b - a { return Some((i, a + t)); } t -= b - a; }
+        }
+        None
+    }
 }
 
 pub fn file_name(p: &str) -> String { Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.into()) }
@@ -368,6 +375,15 @@ pub fn find_chats(video: &Path, more: &[PathBuf]) -> Vec<ChatHit> {
 mod tests {
     use super::*;
     fn clip(d: i64) -> Clip { Clip::new("x.mp4".into(), MediaInfo { dur: d, w: 1920, h: 1080, fps_num: 30, fps_den: 1, ..Default::default() }) }
+    #[test]
+    fn moc_ra_nguon() {
+        // hai video, video đầu cắt bỏ giây 10 tới 30: mốc của bản xuất phải về đúng chỗ trong video nguồn
+        let mut p = Project::default();
+        let mut c = clip(60_000_000);
+        c.add_cut(10_000_000, 30_000_000);
+        p.clips = vec![c, clip(20_000_000)];
+        assert_eq!([0, 9_000_000, 10_000_000, 39_000_000, 45_000_000, 60_000_000].map(|t| p.at_out(t)), [Some((0, 0)), Some((0, 9_000_000)), Some((0, 30_000_000)), Some((0, 59_000_000)), Some((1, 5_000_000)), None]);
+    }
     #[test]
     fn cat() {
         let mut c = clip(100_000_000);

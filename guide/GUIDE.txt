@@ -55,6 +55,11 @@ When there is a new version, a button appears at the top right. Press it to see 
 To check yourself: Help > Check for updates. Your cuts, settings and queue are kept.
 While a video is exporting, the app waits until you close it before it replaces itself.
 
+TIMELINE & TITLE
+This tab needs a separate engine installed on your PC. Pick its folder once (the one with cong-app.json).
+Paste a YouTube link or drop a .srt or .vtt file on the window, press Make timeline, check the result, then press Approve and Copy both.
+Your edits are saved when you stop typing. Videos that wait for subtitles or for Claude are tried again every 30 minutes.
+
 NOT SUPPORTED YET
 Phone videos with a rotation flag. The app says so when you open one.
 

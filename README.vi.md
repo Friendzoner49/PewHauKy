@@ -68,7 +68,7 @@ Danh sách đầy đủ ở menu **Trợ giúp > Phím tắt**.
 - Đoạn có chat luôn phải mã hóa lại. Đoạn không có chat chỉ được chép nguyên khi định dạng, cỡ hình và fps giống file xuất.
 - Nếu video gốc là AV1 hoặc VP9 bitrate thấp, mức YouTube khuyến nghị có thể làm file xuất nặng gấp mấy lần file gốc. Muốn nhẹ hơn thì chọn H.265, **Nhẹ hơn 30%** hoặc tự đặt bitrate.
 - App chưa hỗ trợ video quay bằng điện thoại có cờ xoay hình, và sẽ báo khi bạn mở file.
-- Tab **Timeline & tiêu đề** là phần tùy chọn. Tab này cần [Claude Code](https://claude.com/claude-code) và một skill riêng không nằm trong kho mã này. Các phần khác chạy bình thường khi không có chúng.
+- Tab **Timeline & tiêu đề** là phần tùy chọn. Tab này cần một bộ máy riêng cài trên máy, không nằm trong kho mã này. Bản thân PewHauKy không gọi dịch vụ AI nào. Các phần khác chạy bình thường khi không có bộ máy.
 
 ## Báo lỗi
 
