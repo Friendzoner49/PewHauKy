@@ -1,0 +1,77 @@
+# Dung va dang ban moi. Chi chay khi bam "Run workflow", khong tu chay khi day ma.
+# Builds and publishes a release. Runs only by hand, never on a push or a tag.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: never
+      RUSTUP_TOOLCHAIN: "1.97.0"
+      PEW_FFMPEG_LINUX: ${{ github.workspace }}/../deps/out-linux
+      PEW_FFMPEG_WIN: ${{ github.workspace }}/../deps/out-win
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || stop "Choose the main branch, not $GITHUB_REF_NAME."
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "Unexpected version in Cargo.toml: $V"
+          [ -s "release-notes/$V.md" ] || stop "release-notes/$V.md is missing."
+          TAG=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/v$V")
+          [ -z "$TAG" ] || stop "Version $V is already released. Raise the version in Cargo.toml first."
+          LIST=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$V" <<< "$LIST"; then stop "A release for v$V already exists, maybe a draft."; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "Releasing $V"
+
+      - name: Install the tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends mingw-w64 nasm meson ninja-build pkg-config zip unzip libasound2-dev
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-pc-windows-gnu
+
+      - name: Build FFmpeg
+        run: |
+          set -euo pipefail
+          ./get-deps.sh ../deps
+          ../deps/build-deps.sh linux
+          ../deps/build-deps.sh win
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build and pack
+        run: ./package.sh
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          Z="dist/PewHauKy-$VERSION-windows.zip"
+          # gh tai file len truoc roi moi cong bo, va bao loi neu ban nay da co
+          # gh uploads the file before it publishes, and fails if the release already exists
+          gh release create "v$VERSION" "$Z" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "PewHauKy $VERSION" --notes-file "release-notes/$VERSION.md"
+          D=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" --jq '.assets[] | select(.name | endswith("windows.zip")) | .digest')
+          [ "$D" = "sha256:$(sha256sum "$Z" | cut -d' ' -f1)" ] || { echo "::error::The uploaded file does not match."; exit 1; }
+          echo "PewHauKy $VERSION is out: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
