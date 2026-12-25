@@ -111,6 +111,9 @@ pub struct App {
     pub player: Player,
     pub out: Arc<AudioOut>,
     pub thumbs: Thumbs,
+    /// ảnh xem trước khi rê chuột trên thanh thời gian
+    pub peek: Thumbs,
+    pub peek_tex: Option<(i64, u64, TextureHandle)>,
     pub wave: Wave,
     pub gl: Arc<Mutex<YuvGl>>,
     pub chatviews: HashMap<String, ChatView>,
@@ -186,7 +189,7 @@ impl App {
         let (tx, rx) = channel();
         let tt = crate::tt::Tt::new(&ctx, &set.tt_dir);
         let mut a = App {
-            player: Player::new(wake.clone(), out.clone()), out, thumbs: Thumbs::new(wake.clone()), wave: Wave::new(wake), gl: Default::default(), ctx, pr: Project::default(), undo: vec![], redo: vec![], set,
+            player: Player::new(wake.clone(), out.clone()), out, thumbs: Thumbs::new(wake.clone(), crate::thumbs::TH, 900), peek: Thumbs::new(wake.clone(), crate::thumbs::TH_BIG, 150), peek_tex: None, wave: Wave::new(wake), gl: Default::default(), ctx, pr: Project::default(), undo: vec![], redo: vec![], set,
             chatviews: HashMap::new(), chat_tex: HashMap::new(), thumb_tex: HashMap::new(), frame_no: 0, loaded: None, cur: 0, pic: None, speed: 1.0, tab: Tab::Edit, side: Side::Cuts, sel_cut: None, sel_chat: None, zoom: None, jog: None, place_dirty: None, drag_chat: None,
             tx, rx, picking: false, loading: 0, found: vec![], msg: None, toast: None, hw: None, show_export: false, drives: vec![], pick_at: None, out_path: String::new(), overwrite_ok: None, q: Default::default(), show_queue: false, added: None, queued_sig: String::new(), add: Add::Join, ask_add: false, show_settings: false, show_help: false, show_update: false, fail_new: false, title: String::new(), logo: None, key_wait: None, key_note: None, tc_edit: None, off_edit: None,
             saved_sig: String::new(), last_auto: Instant::now(), file_sig: String::new(), confirm_close: false, confirm_new: None, closing: false, tt, relink: None,
@@ -522,6 +525,8 @@ impl App {
         self.pic = None;
         self.player.load(want.clone(), info.as_ref().map(|i| i.ach > 0).unwrap_or(false), cur);
         self.thumbs.load(want.clone());
+        self.peek.load(want.clone());
+        self.peek_tex = None;
         self.wave.load(want.as_deref(), info.as_ref(), Some(data_dir().join("song-am")));
     }
     pub fn activate(&mut self, i: usize) { if i < self.pr.clips.len() && i != self.pr.active { self.stash(); self.pr.active = i; self.loaded = None; self.sync_active(); } }
@@ -576,7 +581,6 @@ impl App {
         } else {
             c.sel.1 = Some(if end { d } else { cur });
             if c.sel.0.map(|a| a >= cur).unwrap_or(false) { c.sel.0 = None; }
-            if c.sel.0.is_none() { c.sel.0 = Some(c.cuts.iter().filter(|k| k.1 <= cur).map(|k| k.1).max().unwrap_or(0)); }
         }
     }
     pub fn cut_selection(&mut self) {
@@ -606,7 +610,7 @@ impl App {
     /// mép đoạn cắt kế trước / kế sau
     pub fn jump_edge(&mut self, fwd: bool) {
         let Some(c) = self.pr.clip() else { return };
-        let mut v: Vec<i64> = c.cuts.iter().flat_map(|k| [k.0, k.1]).chain(c.sel.0).chain(c.sel.1).chain([0, c.dur()]).collect();
+        let mut v: Vec<i64> = c.cuts.iter().flat_map(|k| [k.0, k.1]).chain([c.marks().0, c.marks().1, 0, c.dur()]).collect();
         v.sort_unstable();
         let t = if fwd { v.into_iter().find(|t| *t > self.cur + 1500) } else { v.into_iter().rev().find(|t| *t < self.cur - 1500) };
         if let Some(t) = t { self.seek(t, false); }
@@ -740,8 +744,8 @@ impl App {
             Act::End => { let d = self.dur(); self.seek(d, false) }
             Act::MarkIn => self.mark(true),
             Act::MarkOut => self.mark(false),
-            Act::GoIn => if let Some(t) = self.pr.clip().and_then(|c| c.sel.0) { self.seek(t, false) },
-            Act::GoOut => if let Some(t) = self.pr.clip().and_then(|c| c.sel.1) { self.seek(t, false) },
+            Act::GoIn => if let Some(t) = self.pr.clip().map(|c| c.marks().0) { self.seek(t, false) },
+            Act::GoOut => if let Some(t) = self.pr.clip().map(|c| c.marks().1) { self.seek(t, false) },
             Act::Clear => { if let Some(c) = self.pr.clip_mut() { c.sel = (None, None); } self.sel_cut = None; }
             Act::Cut => self.cut_selection(),
             Act::Trim => self.trim_unselected(),

@@ -195,8 +195,8 @@ pub fn draw(a: &mut App, ctx: &egui::Context) {
     side(a, ctx);
     CentralPanel::default().frame(egui::Frame::new().fill(th().bg).inner_margin(Margin { left: 10, right: 6, top: 8, bottom: 6 })).show(ctx, |ui| {
         let full = ui.available_rect_before_wrap();
-        let strip_h = 118.0;
-        let ctl_h = 178.0;
+        let strip_h = 97.0;
+        let ctl_h = 178.0 + WAVE;
         let top = Rect::from_min_max(full.min, pos2(full.right(), (full.bottom() - ctl_h).max(full.top() + 200.0)));
         ui.painter().rect_filled(top, rr(top), Color32::BLACK);
         let vid = Rect::from_min_max(top.min, pos2(top.right(), top.bottom() - strip_h));
@@ -513,7 +513,7 @@ fn info(a: &mut App, ui: &mut Ui) {
     let c = a.pr.clip();
     let mb = |t: i64| c.map(|c| c.info.mb_at(t)).unwrap_or(0.0);
     let f = |v: f64| if v >= 1000.0 { format!("{:.0}", v) } else { format!("{:.1}", v).dec() };
-    let sel = c.and_then(|c| c.selection()).map(|s| s.1 - s.0);
+    let sel = c.map(|c| c.marks()).map(|s| s.1 - s.0);
     let joined = a.pr.clips.len() > 1;
     let out = c.map(|c| c.out_dur()).unwrap_or(0);
     let rows = [
@@ -687,7 +687,7 @@ fn chat_handles(a: &mut App, ui: &mut Ui, vr: Rect, boxes: &[(usize, Rect, Rect)
     }
 }
 
-// ---------------------------------------------------------------- dải phim và sóng âm
+// ---------------------------------------------------------------- dải phim
 fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
     let resp = ui.interact(r, ui.id().with("dai"), Sense::click());
     let Some(c) = a.pr.clip().cloned() else { return };
@@ -715,10 +715,7 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
     want.sort_by_key(|x| x.0.abs());
     a.thumbs.want(want.iter().map(|x| x.1).collect(), if step == 0 { fd as i64 } else { step });
     let p = ui.painter().with_clip_rect(r);
-    let span = if step == 0 { fd as i64 } else { step };
     let y0 = r.top() + 6.0;
-    let mut spans = vec![];
-    let mut xs = vec![];
     for (k, t) in ks {
         let x = r.center().x + k as f32 * (tw + 2.0) - tw / 2.0;
         let q = Rect::from_min_size(pos2(x, y0), vec2(tw, 70.0));
@@ -735,15 +732,7 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
         if cut { p.rect_filled(q, TR, Color32::from_rgba_unmultiplied(150, 0, 0, 70)); }
         if let Some((s, e)) = c.selection() { if t >= s && t < e { p.rect_filled(q, TR, Color32::from_rgba_unmultiplied(40, 120, 255, 45)); } }
         if k == 0 { p.rect_stroke(q, TR, Stroke::new(1.5_f32, Color32::WHITE), StrokeKind::Middle); }
-        // sóng âm dưới từng ảnh
-        let m = (tw as i64 / 2).max(1);
-        for i in 0..m { spans.push((t + span * i / m, t + span * (i + 1) / m)); xs.push(x + i as f32 * 2.0); }
         p.text(pos2(q.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, &tc(t, a.fps())[if dur < 3_600_000_000 { 3 } else { 1 }..], FontId::proportional(12.0), if k == 0 { Color32::WHITE } else { Color32::from_gray(0x9a) });
-    }
-    let (wy, wh) = (y0 + 70.0 + 14.0, 11.0);
-    let vals = a.wave.peak(&spans);
-    for (x, v) in xs.iter().zip(vals) {
-        match v { Some(v) => { let h = (v as f32 / 255.0 * wh).max(0.6); p.rect_filled(Rect::from_min_max(pos2(*x, wy - h), pos2(x + 1.4, wy + h)), 0.0, th().acc2); } None => { p.rect_filled(Rect::from_min_max(pos2(*x, wy - 0.5), pos2(x + 1.4, wy + 0.5)), 0.0, Color32::from_gray(0x55)); } }
     }
     if a.thumb_tex.len() > 160 { let f = a.frame_no; a.thumb_tex.retain(|_, v| v.2 + 3 >= f); }
     if resp.clicked() { if let Some(q) = resp.interact_pointer_pos() { let k = ((q.x - r.center().x) / (tw + 2.0)).round() as i64; let t = at(k); if t >= 0 && t < dur { a.seek(t, false); } } }
@@ -762,26 +751,29 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
 }
 
 // ---------------------------------------------------------------- thanh cắt và nút điều khiển
+/// phần thêm vào khung điều khiển cho dải sóng âm
+const WAVE: f32 = 40.0;
 fn controls(a: &mut App, ui: &mut Ui) {
     let full = ui.available_rect_before_wrap();
     let bx = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - 34.0));
     ui.painter().rect(bx, rr(bx), th().card, Stroke::new(1.0_f32, th().line), StrokeKind::Inside);
-    bar(a, ui, Rect::from_min_max(bx.min + vec2(12.0, 2.0), pos2(bx.right() - 12.0, bx.top() + 38.0)));
+    bar(a, ui, Rect::from_min_max(bx.min + vec2(12.0, 2.0), pos2(bx.right() - 12.0, bx.top() + 38.0 + WAVE)));
+    let bx = Rect::from_min_max(bx.min + vec2(0.0, WAVE), bx.max);
     let has = a.pr.clip().is_some();
     let fps = a.fps();
     let cx = bx.center().x;
     let p = ui.painter().clone();
     // hàng giờ: đầu đoạn, con trỏ, cuối đoạn
     let y = bx.top() + 59.0;
-    let sel = a.pr.clip().map(|c| c.sel).unwrap_or((None, None));
+    let sel = a.pr.clip().map(|c| (Some(c.marks().0), Some(c.marks().1), c.sel)).unwrap_or((None, None, (None, None)));
     let put = |ui: &mut Ui, r: Rect, ic: Ic, tip: &str| -> bool { ui.painter().rect(r, 6.0, th().btn, Stroke::new(1.0_f32, th().line), StrokeKind::Inside); ui.allocate_new_ui(UiBuilder::new().max_rect(r), |ui| ibtn(ui, ic, r.size(), false, has, tip).clicked() && has).inner };
     let b1 = Rect::from_center_size(pos2(cx - 140.0, y), vec2(40.0, 25.0));
     let b2 = Rect::from_center_size(pos2(cx + 140.0, y), vec2(40.0, 25.0));
     if put(ui, b1, Ic::MarkIn, &kt(a, Act::MarkIn, t!("Đánh dấu đầu đoạn"))) { a.mark(true); }
     if put(ui, b2, Ic::MarkOut, &kt(a, Act::MarkOut, t!("Đánh dấu cuối đoạn"))) { a.mark(false); }
-    for (x, t, al) in [(b1.left() - 14.0, sel.0, Align2::RIGHT_CENTER), (b2.right() + 14.0, sel.1, Align2::LEFT_CENTER)] {
+    for (x, t, own, al) in [(b1.left() - 14.0, sel.0, sel.2.0.is_some(), Align2::RIGHT_CENTER), (b2.right() + 14.0, sel.1, sel.2.1.is_some(), Align2::LEFT_CENTER)] {
         let s = t.map(|t| tc(t, fps)).unwrap_or("--:--:--.--".into());
-        let q = p.text(pos2(x, y), al, s, bfont(12.5), if t.is_some() { th().ink } else { th().off });
+        let q = p.text(pos2(x, y), al, s, bfont(12.5), if own { th().ink } else if t.is_some() { th().dim } else { th().off });
         if let Some(t) = t { if ui.interact(q.expand(4.0), ui.id().with(("moc", al == Align2::LEFT_CENTER)), Sense::click()).tip(if al == Align2::LEFT_CENTER { kt(a, Act::GoOut, t!("Tới mốc này")) } else { kt(a, Act::GoIn, t!("Tới mốc này")) }).clicked() { a.seek(t, false); } }
     }
     let tr = Rect::from_center_size(pos2(cx, y), vec2(132.0, 27.0));
@@ -856,17 +848,66 @@ fn controls(a: &mut App, ui: &mut Ui) {
     if let Some(w) = a.wave.progress() { if full.right() - x0 - wd[0] - wd[1] - wd[2] - 2.0 * gap > 180.0 { p.text(pos2(full.right() - 4.0, by), Align2::RIGHT_CENTER, t!("Đang đọc sóng âm {}%", format!("{:.0}", w * 100.0)), FontId::proportional(11.0), th().dim); } }
 }
 
+/// Sóng âm thành một dải liền: phần nhạt là đỉnh, phần đậm là mức trung bình.
+fn wave(a: &App, p: &Painter, r: Rect, c: &crate::project::Clip, z0: f64, z1: f64) {
+    p.rect_filled(r, 6.0, th().btn);
+    let n = r.width().floor().max(1.0) as usize;
+    let dx = r.width() / n as f32;
+    let (y, h) = (r.center().y, r.height() / 2.0 - 1.5);
+    let mut m = Mesh::default();
+    let sel = c.selection();
+    for (i, v) in a.wave.columns(z0, z1, n).into_iter().enumerate() {
+        let t = (z0 + (z1 - z0) * (i as f64 + 0.5) / n as f64) as i64;
+        let col = if c.cuts.iter().any(|k| t >= k.0 && t < k.1) { th().cut } else if sel.map(|s| t >= s.0 && t < s.1).unwrap_or(false) { th().acc } else { th().acc2 };
+        let x = r.left() + i as f32 * dx;
+        let mut bar = |k: f32, col| m.add_colored_rect(Rect::from_min_max(pos2(x, y - k), pos2(x + dx, y + k)), col);
+        match v {
+            Some((top, mid)) => { bar((top as f32 / 255.0 * h).max(0.5), col.gamma_multiply(0.45)); bar(((mid as f32 / 255.0).powf(1.5) * h).max(0.5), col); }
+            None => bar(0.5, th().off),
+        }
+    }
+    p.add(Shape::mesh(m));
+}
+/// Ô xem trước ở chỗ con trỏ chuột, như trên YouTube: ảnh gần đúng hiện ngay, dừng chuột thì ra đúng khung.
+fn peek(a: &mut App, ui: &Ui, us: i64, mx: f32, bar: Rect, tol: i64) {
+    let Some(c) = a.pr.clip() else { return };
+    let (cut, asp) = (c.cut_at(us).is_some(), (c.info.w.max(1) as f32 / c.info.h.max(1) as f32).clamp(0.4, 3.0));
+    a.peek.want(vec![us], 1_000_000);
+    if let Some((k, t)) = a.peek.get(us).or_else(|| a.peek.near(us, tol)) {
+        if a.peek_tex.as_ref().map(|x| (x.0, x.1) != (k, t.ver)).unwrap_or(true) {
+            let img = ColorImage::from_rgba_premultiplied([t.w, t.h], &t.px);
+            match &mut a.peek_tex { Some(x) => { x.2.set(img, TextureOptions::LINEAR); (x.0, x.1) = (k, t.ver); } n => *n = Some((k, t.ver, ui.ctx().load_texture("xem", img, TextureOptions::LINEAR))) }
+        }
+    }
+    let ready = a.peek_tex.as_ref().map(|x| (x.0 - us).abs() <= tol).unwrap_or(false);
+    let scr = ui.ctx().screen_rect();
+    let h = (scr.height() * 0.19).clamp(110.0, 170.0);
+    let sz = vec2(h * asp, h);
+    let b = Rect::from_min_size(pos2((mx - sz.x / 2.0).clamp(scr.left() + 8.0, (scr.right() - sz.x - 8.0).max(scr.left() + 8.0)), bar.top() - sz.y - 38.0), sz);
+    let pt = ui.ctx().layer_painter(LayerId::new(Order::Tooltip, Id::new("gio")));
+    pt.rect_filled(b.expand(3.0), 9.0, Color32::BLACK);
+    // chưa có ảnh ở chỗ này thì giữ ảnh vừa xem, làm tối đi
+    if let Some((_, _, x)) = &a.peek_tex { pt.add(egui::epaint::RectShape::filled(b, 7.0, if ready { Color32::WHITE } else { Color32::from_gray(0x60) }).with_texture(x.id(), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)))); }
+    pt.rect_stroke(b, 7.0, Stroke::new(2.0_f32, if cut { th().cut } else { Color32::WHITE }), StrokeKind::Outside);
+    let g = pt.layout_no_wrap(tc(us, a.fps()), bfont(13.0), Color32::WHITE);
+    let q = Rect::from_center_size(pos2(mx.clamp(b.left() + g.size().x / 2.0 + 7.0, b.right() - g.size().x / 2.0 - 7.0), bar.top() - 20.0), g.size() + vec2(14.0, 6.0));
+    pt.rect(q, 6.0, Color32::from_black_alpha(235), Stroke::new(1.0_f32, th().line2), StrokeKind::Outside);
+    pt.galley(q.min + vec2(7.0, 3.0), g, Color32::WHITE);
+}
 fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
-    let t = Rect::from_min_max(pos2(r.left(), r.top() + 6.0), pos2(r.right(), r.top() + 25.0));
+    let t = Rect::from_min_max(pos2(r.left(), r.top() + WAVE + 6.0), pos2(r.right(), r.top() + WAVE + 25.0));
+    // sóng âm nằm ngay trên thanh xanh, cùng thang thời gian, dùng chung mọi thao tác chuột
+    let wv = Rect::from_min_max(pos2(r.left(), r.top() + 6.0), pos2(r.right(), t.top() - 3.0));
+    let zone = Rect::from_min_max(wv.min, t.max);
     let p = ui.painter().clone();
-    let Some(c) = a.pr.clip().cloned() else { p.rect_filled(t, 6.0, th().hover); return };
+    let Some(c) = a.pr.clip().cloned() else { p.rect_filled(t, 6.0, th().hover); p.rect_filled(wv, 6.0, th().hover); return };
     let dur = c.dur() as f64;
     let (z0, z1) = a.zoom.unwrap_or((0.0, dur));
     let x = |v: i64| t.left() + ((v as f64 - z0) / (z1 - z0)) as f32 * t.width();
     let inv = |px: f32| z0 + ((px - t.left()) / t.width()) as f64 * (z1 - z0);
-    let q = p.with_clip_rect(t.expand2(vec2(7.0, 6.0)));
+    let q = p.with_clip_rect(zone.expand2(vec2(7.0, 6.0)));
+    wave(a, &p, wv, &c, z0, z1);
     q.rect_filled(t, 6.0, th().keep);
-    let mut hover = None;
     for (i, k) in c.cuts.iter().enumerate() {
         let (l, m) = (x(k.0), x(k.1).max(x(k.0) + 1.5));
         if m < t.left() || l > t.right() { continue; }
@@ -886,32 +927,35 @@ fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
         if px > t.left() + half && px < t.right() - half { p.text(pos2(px, t.bottom() + 3.0), Align2::CENTER_TOP, hms(v as i64), FontId::proportional(11.0), th().dim); }
         v += tick;
     }
-    let resp = ui.interact(t.expand2(vec2(4.0, 6.0)), ui.id().with("thanh"), Sense::click_and_drag());
+    let resp = ui.interact(zone.expand2(vec2(4.0, 6.0)), ui.id().with("thanh"), Sense::click_and_drag());
     let ptr = ui.input(|i| i.pointer.hover_pos());
     // hai ngoặc đánh dấu, kéo được
-    let marks = [(0u8, c.sel.0), (1, c.sel.1)];
-    if let (Some(s), Some(e)) = (c.sel.0, c.sel.1) { q.rect_filled(Rect::from_min_max(pos2(x(s), t.top()), pos2(x(e), t.bottom())), 0.0, Color32::from_rgba_unmultiplied(70, 130, 250, 215)); }
-    for (k, m) in marks { if let Some(m) = m {
+    let marks = [(0u8, c.marks().0), (1, c.marks().1)];
+    if let Some((s, e)) = c.selection() { q.rect_filled(Rect::from_min_max(pos2(x(s).max(t.left()), t.top()), pos2(x(e).min(t.right()), t.bottom())), 0.0, Color32::from_rgba_unmultiplied(70, 130, 250, 215)); }
+    for (k, m) in marks {
         let (px, d) = (x(m), if k == 0 { 6.0 } else { -6.0 });
         let s = Stroke::new(2.0_f32, th().ink);
-        q.line_segment([pos2(px, t.top() - 5.0), pos2(px, t.bottom() + 5.0)], s);
-        for y in [t.top() - 4.5, t.bottom() + 4.5] { q.line_segment([pos2(px, y), pos2(px + d, y)], s); }
-        if ptr.map(|h| (h.x - px - d / 2.0).abs() < 6.0 && t.expand(6.0).contains(h) && (h.y < t.top() + 1.0 || h.y > t.bottom() - 1.0)).unwrap_or(false) { hover = Some(k); }
-    } }
+        q.line_segment([pos2(px, wv.top() - 2.0), pos2(px, t.bottom() + 5.0)], s);
+        for y in [wv.top() - 1.5, t.bottom() + 4.5] { q.line_segment([pos2(px, y), pos2(px + d, y)], s); }
+    }
+    // bấm trúng chân hoặc đầu ngoặc thì kéo được mốc
+    let hit = |h: Pos2| marks.iter().rev().find(|(k, m)| (h.x - x(*m) - if *k == 0 { 3.0 } else { -3.0 }).abs() < 7.0 && zone.expand(6.0).contains(h) && (h.y < wv.top() + 9.0 || h.y > t.bottom() - 1.0)).map(|m| m.0);
+    let hover = ptr.and_then(hit);
     // con trỏ
     let cx = x(a.cur);
+    q.vline(cx, wv.y_range(), Stroke::new(1.5_f32, th().ink));
     let h = Rect::from_center_size(pos2(cx, t.center().y), vec2(9.0, t.height() + 6.0));
     q.rect(h, 4.0, Color32::WHITE, Stroke::new(1.5_f32, if th().dark { th().bg } else { Color32::from_gray(0x50) }), StrokeKind::Middle);
     if hover.is_some() { ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal); }
     let id = ui.id().with("keo-ngoac");
     let mut grab: Option<u8> = ui.data(|d| d.get_temp(id));
-    if resp.drag_started_by(PointerButton::Primary) { grab = hover; ui.data_mut(|d| match hover { Some(h) => { d.insert_temp(id, h); } None => { d.remove::<u8>(id); } }); }
+    if resp.drag_started_by(PointerButton::Primary) { grab = ui.input(|i| i.pointer.press_origin()).and_then(hit); ui.data_mut(|d| match grab { Some(h) => { d.insert_temp(id, h); } None => { d.remove::<u8>(id); } }); }
     if let Some(m) = resp.interact_pointer_pos().filter(|_| resp.dragged_by(PointerButton::Primary) || resp.clicked()) {
         let v = inv(m.x).clamp(0.0, dur) as i64;
         if resp.dragged_by(PointerButton::Primary) && grab.is_some() {
             a.seek(v, true);
             let v = if v >= c.dur() - a.fus() as i64 { c.dur() } else { a.cur };
-            if let Some(k) = a.pr.clip_mut() { if grab == Some(0) { if k.sel.1.map(|e| v < e).unwrap_or(true) { k.sel.0 = Some(v); } } else if k.sel.0.map(|s| v > s).unwrap_or(true) { k.sel.1 = Some(v); } }
+            if let Some(k) = a.pr.clip_mut() { let (s, e) = k.marks(); if grab == Some(0) { if v < e { k.sel.0 = Some(v); } } else if v > s { k.sel.1 = Some(v); } }
         } else {
             a.seek(v, resp.dragged());
             if resp.clicked() { a.sel_cut = a.pr.clip().and_then(|c| c.cut_at(v)); if a.sel_cut.is_some() { a.side = Side::Cuts; } }
@@ -919,7 +963,8 @@ fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
     }
     if resp.drag_stopped() { ui.data_mut(|d| d.remove::<u8>(id)); let v = a.cur; a.seek(v, false); }
     // lăn chuột: phóng to thanh thời gian quanh con trỏ chuột; kéo chuột phải: trượt
-    if let Some(m) = ptr.filter(|m| t.expand(8.0).contains(*m)) {
+    let mut peeking = false;
+    if let Some(m) = ptr.filter(|m| zone.expand(8.0).contains(*m)) {
         let d = ui.input(|i| i.raw_scroll_delta.y);
         if d != 0.0 {
             let f = inv(m.x);
@@ -930,13 +975,11 @@ fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
         }
         if resp.dragged_by(PointerButton::Secondary) { let dx = -(ui.input(|i| i.pointer.delta().x) / t.width()) as f64 * (z1 - z0); let s = (z0 + dx).clamp(0.0, dur - (z1 - z0)); if a.zoom.is_some() { a.zoom = Some((s, s + z1 - z0)); } }
         if resp.hovered() && !resp.dragged() {
-            let pt = ui.ctx().layer_painter(LayerId::new(Order::Tooltip, Id::new("gio")));
-            let g = pt.layout_no_wrap(tc(inv(m.x).clamp(0.0, dur) as i64, a.fps()), FontId::proportional(12.5), Color32::WHITE);
-            let b = Rect::from_center_size(pos2(m.x.clamp(t.left() + 45.0, t.right() - 45.0), t.top() - 17.0), g.size() + vec2(14.0, 7.0));
-            pt.rect(b, 6.0, Color32::from_black_alpha(235), Stroke::new(1.0_f32, th().line2), StrokeKind::Outside);
-            pt.galley(b.min + vec2(7.0, 3.5), g, Color32::WHITE);
+            peek(a, ui, inv(m.x).clamp(0.0, dur) as i64, m.x, zone, ((z1 - z0) / t.width() as f64 * 14.0) as i64);
+            peeking = true;
         }
     }
+    if !peeking { a.peek.want(vec![], 0); }
     if let Some((z0, z1)) = a.zoom {
         // khung nhìn hiện tại so với cả video
         let y = r.top() + 0.5;

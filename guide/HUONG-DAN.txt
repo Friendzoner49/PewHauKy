@@ -16,7 +16,9 @@ CẮT
 1. Kéo video vào app, hoặc bấm Mở video.
 2. Nếu có file chat cùng tên, app sẽ hỏi. Mặc định là không thêm chat.
 3. Bấm I ở đầu đoạn, O ở cuối đoạn, rồi X để cắt bỏ. Bấm T nếu chỉ muốn giữ đoạn đó.
-4. Bấm = hoặc - để phóng to, thu nhỏ timeline. Bấm 0 để hiện lại cả video.
+   Chưa đánh dấu thì hai mốc nằm ở đầu và cuối video. Chỉ đặt một mốc thì đoạn chọn kéo tới mốc còn lại.
+4. Rê chuột trên thanh thời gian để xem trước hình ở chỗ đó. Sóng âm và thanh xanh dùng giống nhau: bấm, kéo, lăn chuột đều được.
+5. Bấm = hoặc - để phóng to, thu nhỏ timeline. Bấm 0 để hiện lại cả video.
 Đổi từng phím trong menu Trợ giúp > Phím tắt.
 
 LIVE CHAT

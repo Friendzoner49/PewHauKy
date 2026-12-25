@@ -15,7 +15,9 @@ CUT
 1. Drop a video into the app, or press Open video.
 2. If there is a chat file with the same name, the app asks about it. By default no chat is added.
 3. Press I at the start of a part, O at the end, then X to cut it out. Press T to keep only that part.
-4. Press = or - to zoom the timeline, and 0 to see the whole video.
+   Until you set them, the two marks sit at the start and the end of the video. With only one set, the selection reaches the other end.
+4. Move the mouse over the timeline to preview the picture there. The sound wave and the green bar work the same: click, drag or scroll on either.
+5. Press = or - to zoom the timeline, and 0 to see the whole video.
 Every key can be changed in Help > Keyboard shortcuts.
 
 LIVE CHAT

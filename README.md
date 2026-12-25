@@ -22,7 +22,7 @@ PewHauKy is a remake of VideoReDo, written from scratch in Rust. It keeps the fa
 
 ## What it does
 
-- **Cuts long videos:** mark the start, mark the end, press one key. Preview with a film strip and sound wave, down to a single frame.
+- **Cuts long videos:** mark the start, mark the end, press one key. Preview with a film strip and sound wave, down to a single frame. Move the mouse over the timeline to see the picture at that point.
 - **Joins videos:** put several recordings one after another and export them as one file.
 - **Overlays live chat:** drag and resize a transparent MOV (ProRes 4444), for example one exported from ChatOverlay. The chat is cut together with the video, and its place is remembered for each resolution.
 - **Checks the chat length:** if the chat and the video differ by more than 1 second, the app tells you and does not add it.
@@ -82,11 +82,11 @@ Choose **Help > Get the log file for a bug report** and attach that file to an i
 
 The Windows build is made on Linux. You need Rust with the `x86_64-pc-windows-gnu` target, `mingw-w64`, `nasm`, `meson`, `ninja` and `pkg-config`.
 
-1. Make a folder, copy `build-deps.sh` into it, and download these sources into subfolders with the same names: `FFmpeg` (n7.1.1), `x264` (stable branch, commit `31e19f92f00c`), `dav1d` (1.5.1), `zlib` (1.3.1), `nv-codec-headers` (n12.1.14.0), `AMF` (v1.4.35).
-2. Run `./build-deps.sh win`.
+1. Run `./get-deps.sh <folder>` to download the sources: `FFmpeg` (n7.1.1), `x264` (stable branch, commit `31e19f92f00c`), `dav1d` (1.5.1), `zlib` (1.3.1), `nv-codec-headers` (n12.1.14.0) and `AMF` (v1.4.35).
+2. Run `<folder>/build-deps.sh win`.
 3. Run `PEW_FFMPEG_WIN=<folder>/out-win cargo build --release --target x86_64-pc-windows-gnu`.
 
-For a test build on Linux, use `./build-deps.sh linux`, then `PEW_FFMPEG_LINUX=<folder>/out-linux cargo build --release`. Unit tests run with `cargo test`. The scripts in `tests-py/` make videos with a barcode in every frame and check the exported file.
+For a test build on Linux, use `<folder>/build-deps.sh linux`, then `PEW_FFMPEG_LINUX=<folder>/out-linux cargo build --release`. Unit tests run with `cargo test`. The scripts in `tests-py/` make videos with a barcode in every frame and check the exported file.
 
 | Files in `src/` | Purpose |
 | --- | --- |
@@ -103,7 +103,13 @@ To fix a translation, edit `src/lang_table.rs`. Vietnamese is the original text,
 
 ### Make a release
 
-The app looks for releases of this repository with a tag like `v0.4.0` and a file named like `PewHauKy-0.4.0-windows.zip`. The zip holds `PewHauKy.exe`, the guides and the licence files. To publish from a fork, change `REPO` in `src/update.rs`.
+1. Raise `version` in `Cargo.toml` and run `cargo build`, so that `Cargo.lock` follows.
+2. Write what is new in `release-notes/<version>.md`. This text becomes the release description and also shows in the app.
+3. Push to `main`, then open **Actions > Release** and press **Run workflow**.
+
+The workflow builds everything from source, runs the tests, packs the zip and publishes the release. It runs only by hand and stops if that version is already out. Copies of PewHauKy then offer the update by themselves.
+
+The app looks for releases with a tag like `v0.4.0` and a file named like `PewHauKy-0.4.0-windows.zip`. The zip holds `PewHauKy.exe`, the guides and the licence files. To make the same zip on your own PC, run `./package.sh`. To publish from a fork, change `REPO` in `src/update.rs`.
 
 ## Licence
 

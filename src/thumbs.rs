@@ -3,30 +3,32 @@ use crate::ff::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex};
 
+/// chiều cao ảnh của dải phim, và của ảnh hiện khi rê chuột trên thanh thời gian
 pub const TH: usize = 90;
+pub const TH_BIG: usize = 216;
 #[derive(Clone)]
 pub struct Thumb { pub w: usize, pub h: usize, pub px: Arc<Vec<u8>>, pub exact: bool, pub ver: u64 }
 
-pub fn make(f: &Frame, sc: &mut Scaler) -> R<(usize, usize, Vec<u8>)> {
-    let w = ((TH * f.w()) as f64 / f.h() as f64 / 2.0).round() as usize * 2;
-    let mut o = Frame::video(AVPixelFormat::AV_PIX_FMT_RGBA, w as i32, TH as i32)?;
+fn make(f: &Frame, sc: &mut Scaler, th: usize) -> R<(usize, usize, Vec<u8>)> {
+    let w = ((th * f.w()) as f64 / f.h() as f64 / 2.0).round() as usize * 2;
+    let mut o = Frame::video(AVPixelFormat::AV_PIX_FMT_RGBA, w as i32, th as i32)?;
     sc.run(f, &mut o, SWS_FAST_BILINEAR, matrix_of(f), 1)?;
-    let (d, st) = (o.plane(0, TH), o.stride(0));
-    let mut px = vec![255u8; w * TH * 4];
-    for y in 0..TH { px[y * w * 4..(y + 1) * w * 4].copy_from_slice(&d[y * st..y * st + w * 4]); }
-    Ok((w, TH, px))
+    let (d, st) = (o.plane(0, th), o.stride(0));
+    let mut px = vec![255u8; w * th * 4];
+    for y in 0..th { px[y * w * 4..(y + 1) * w * 4].copy_from_slice(&d[y * st..y * st + w * 4]); }
+    Ok((w, th, px))
 }
 
 #[derive(Default)]
 struct St { path: Option<String>, gen: u64, want: Vec<i64>, step: i64, map: BTreeMap<i64, (Thumb, u64)>, clock: u64, quit: bool, idle: bool }
-struct Sh { m: Mutex<St>, cv: Condvar, wake: Arc<dyn Fn() + Send + Sync> }
+struct Sh { m: Mutex<St>, cv: Condvar, wake: Arc<dyn Fn() + Send + Sync>, th: usize, cap: usize }
 pub struct Thumbs { s: Arc<Sh> }
-const CAP: usize = 900;
 const TOL: i64 = 1500;
 
 impl Thumbs {
-    pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Thumbs {
-        let s = Arc::new(Sh { m: Default::default(), cv: Condvar::new(), wake });
+    /// th: chiều cao ảnh, cap: số ảnh giữ trong bộ nhớ
+    pub fn new(wake: Arc<dyn Fn() + Send + Sync>, th: usize, cap: usize) -> Thumbs {
+        let s = Arc::new(Sh { m: Default::default(), cv: Condvar::new(), wake, th, cap });
         let a = s.clone();
         std::thread::Builder::new().name("anh nho".into()).spawn(move || run(a)).unwrap();
         Thumbs { s }
@@ -55,6 +57,11 @@ impl Thumbs {
         let c = g.clock;
         g.map.range_mut(us - TOL..=us + TOL).next().map(|(k, t)| { t.1 = c; (*k, t.0.clone()) })
     }
+    /// ảnh gần nhất, lệch không quá tol; dùng tạm khi ảnh đúng chỗ chưa kịp đọc
+    pub fn near(&self, us: i64, tol: i64) -> Option<(i64, Thumb)> {
+        let g = self.s.m.lock().unwrap();
+        g.map.range(us - tol..=us + tol).min_by_key(|(k, _)| (**k - us).abs()).map(|(k, t)| (*k, t.0.clone()))
+    }
     pub fn idle(&self) -> bool { self.s.m.lock().unwrap().idle }
 }
 impl Drop for Thumbs {
@@ -63,7 +70,7 @@ impl Drop for Thumbs {
 
 fn put(s: &Sh, gen: u64, us: i64, f: Frame, sc: &mut Scaler, exact: bool) -> R<bool> {
     let ram = f.to_ram()?;
-    let (w, h, px) = make(&ram, sc)?;
+    let (w, h, px) = make(&ram, sc, s.th)?;
     let mut g = s.m.lock().unwrap();
     g.clock += 1;
     let c = g.clock;
@@ -71,10 +78,10 @@ fn put(s: &Sh, gen: u64, us: i64, f: Frame, sc: &mut Scaler, exact: bool) -> R<b
     let same = g.gen == gen;
     if let Some(k) = g.map.range(us - TOL..=us + TOL).next().map(|x| *x.0) { g.map.remove(&k); }
     g.map.insert(us, (Thumb { w, h, px: Arc::new(px), exact, ver: c }, c));
-    if g.map.len() > CAP {
+    if g.map.len() > s.cap {
         let mut a: Vec<u64> = g.map.values().map(|v| v.1).collect();
         a.sort_unstable();
-        let cut = a[a.len() - CAP * 3 / 4];
+        let cut = a[a.len() - s.cap * 3 / 4];
         g.map.retain(|_, v| v.1 >= cut);
     }
     drop(g);

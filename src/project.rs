@@ -166,11 +166,12 @@ impl Clip {
     pub fn new(path: String, info: MediaInfo) -> Clip { Clip { path, info, cuts: vec![], chats: vec![], sel: (None, None), cursor: 0 } }
     pub fn name(&self) -> String { file_name(&self.path) }
     pub fn dur(&self) -> i64 { self.info.dur }
+    /// hai mốc đầu và cuối đoạn chọn; chưa đặt thì nằm ở đầu và cuối video
+    pub fn marks(&self) -> (i64, i64) { (self.sel.0.unwrap_or(0), self.sel.1.unwrap_or(self.dur())) }
+    /// đoạn đang chọn; None khi hai mốc vẫn ôm cả video
     pub fn selection(&self) -> Option<(i64, i64)> {
-        match self.sel {
-            (Some(a), Some(b)) if b > a => Some((a, b)),
-            _ => None,
-        }
+        let (a, b) = self.marks();
+        if b > a && (a > 0 || b < self.dur()) { Some((a, b)) } else { None }
     }
     pub fn add_cut(&mut self, a: i64, b: i64) {
         let (a, b) = (a.max(0), b.min(self.dur()));
@@ -375,6 +376,20 @@ pub fn find_chats(video: &Path, more: &[PathBuf]) -> Vec<ChatHit> {
 mod tests {
     use super::*;
     fn clip(d: i64) -> Clip { Clip::new("x.mp4".into(), MediaInfo { dur: d, w: 1920, h: 1080, fps_num: 30, fps_den: 1, ..Default::default() }) }
+    #[test]
+    fn hai_moc() {
+        let d = 100_000_000;
+        let mut c = clip(d);
+        assert_eq!((c.marks(), c.selection()), ((0, d), None)); // mặc định ôm cả video, chưa phải là đoạn chọn
+        c.sel = (Some(5), None);
+        assert_eq!(c.selection(), Some((5, d)));
+        c.sel = (None, Some(7));
+        assert_eq!(c.selection(), Some((0, 7)));
+        c.sel = (Some(0), Some(d));
+        assert_eq!(c.selection(), None);
+        c.sel = (Some(9), Some(9));
+        assert_eq!(c.selection(), None);
+    }
     #[test]
     fn moc_ra_nguon() {
         // hai video, video đầu cắt bỏ giây 10 tới 30: mốc của bản xuất phải về đúng chỗ trong video nguồn

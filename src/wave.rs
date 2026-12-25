@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex};
 pub const RES: i64 = 200;
 const CHUNK: i64 = 60; // giây
 #[derive(Default)]
-struct St { path: Option<String>, dur: i64, near: i64, gen: u64, peaks: Vec<u8>, have: Vec<bool>, left: usize, quit: bool, cache: Option<PathBuf>, pause: bool }
+struct St { path: Option<String>, dur: i64, near: i64, gen: u64, peaks: Vec<u8>, sec: Vec<(u8, u8)>, have: Vec<bool>, left: usize, quit: bool, cache: Option<PathBuf>, pause: bool }
 struct Sh { m: Mutex<St>, cv: Condvar, wake: Arc<dyn Fn() + Send + Sync> }
 pub struct Wave { s: Arc<Sh> }
 
@@ -24,6 +24,7 @@ impl Wave {
         g.gen += 1;
         g.path = None;
         g.peaks.clear();
+        g.sec.clear();
         g.have.clear();
         g.left = 0;
         if let (Some(p), Some(i)) = (path, info) {
@@ -34,10 +35,12 @@ impl Wave {
                 g.cache = dir.map(|d| d.join(format!("{:016x}.song", hash(&format!("{p}|{}|{}", i.size, i.mtime)))));
                 g.path = Some(p.into());
                 if let Some(b) = g.cache.as_ref().and_then(|c| std::fs::read(c).ok()).filter(|b| b.len() == n) {
+                    g.sec = b.chunks(RES as usize).map(top_mid).collect();
                     g.peaks = b;
                     g.have = vec![true; nc];
                 } else {
                     g.peaks = vec![0; n];
+                    g.sec = vec![(0, 0); n.div_ceil(RES as usize)];
                     g.have = vec![false; nc];
                     g.left = nc;
                 }
@@ -48,15 +51,20 @@ impl Wave {
     pub fn near(&self, us: i64) { self.s.m.lock().unwrap().near = us; }
     /// tạm nghỉ (khi đang phát hoặc đang xuất) để nhường ổ đĩa
     pub fn pause(&self, p: bool) { let mut g = self.s.m.lock().unwrap(); if g.pause != p { g.pause = p; self.s.cv.notify_all(); } }
-    /// đỉnh sóng lớn nhất trong [a,b); None nếu chưa đọc tới
-    pub fn peak(&self, spans: &[(i64, i64)]) -> Vec<Option<u8>> {
+    /// n cột liền nhau trong [a,b): (đỉnh, mức trung bình); None nếu chưa đọc tới.
+    /// Mỗi cột dài từ 2 giây thì dùng số đã gộp theo giây, để video 12 tiếng vẫn vẽ nhanh.
+    pub fn columns(&self, a: f64, b: f64, n: usize) -> Vec<Option<(u8, u8)>> {
         let g = self.s.m.lock().unwrap();
-        spans.iter().map(|&(a, b)| {
-            if g.peaks.is_empty() || a < 0 || a >= g.dur { return None; }
-            let i = (a * RES / 1_000_000) as usize;
-            let j = (((b * RES + 999_999) / 1_000_000) as usize).max(i + 1).min(g.peaks.len());
-            if i >= j || !g.have[(i / (CHUNK * RES) as usize).min(g.have.len() - 1)] { return None; }
-            g.peaks[i..j].iter().max().copied()
+        let (w, big) = ((b - a) / n.max(1) as f64, (b - a) / n.max(1) as f64 >= 2e6);
+        let per = if big { 1e6 } else { 1e6 / RES as f64 };
+        (0..n).map(|k| {
+            let t = a + w * k as f64;
+            let len = if big { g.sec.len() } else { g.peaks.len() };
+            if t < 0.0 || t >= g.dur as f64 || len == 0 { return None; }
+            let i = ((t / per) as usize).min(len - 1);
+            let j = (((t + w) / per).ceil() as usize).clamp(i + 1, len);
+            if !g.have[((t / 1e6) as usize / CHUNK as usize).min(g.have.len() - 1)] { return None; }
+            if big { let v = &g.sec[i..j]; Some((v.iter().map(|x| x.0).max().unwrap_or(0), (v.iter().map(|x| x.1 as u32).sum::<u32>() / v.len() as u32) as u8)) } else { Some(top_mid(&g.peaks[i..j])) }
         }).collect()
     }
     pub fn progress(&self) -> Option<f32> {
@@ -109,6 +117,9 @@ fn run(s: Arc<Sh>) {
         let at = k * (CHUNK * RES) as usize;
         let n = out.len().min((CHUNK * RES) as usize).min(g.peaks.len().saturating_sub(at));
         g.peaks[at..at + n].copy_from_slice(&out[..n]);
+        let (b0, b1) = (at / RES as usize, (at + n).div_ceil(RES as usize));
+        let v: Vec<_> = g.peaks[b0 * RES as usize..at + n].chunks(RES as usize).map(top_mid).collect();
+        g.sec[b0..b1].copy_from_slice(&v);
         g.have[k] = true;
         g.left -= 1;
         if g.left == 0 {
@@ -122,8 +133,32 @@ fn run(s: Arc<Sh>) {
         (s.wake)();
     }
 }
+fn top_mid(v: &[u8]) -> (u8, u8) { (v.iter().copied().max().unwrap_or(0), (v.iter().map(|x| *x as u32).sum::<u32>() / v.len().max(1) as u32) as u8) }
 /// thang đêxiben: -48 dB..0 dB -> 0..255
 fn level(v: &[f32]) -> u8 {
     let p = v.iter().fold(0f32, |m, x| m.max(x.abs())).min(1.0);
     if p < 0.004 { 0 } else { ((20.0 * p.log10() + 48.0) / 48.0 * 255.0).clamp(0.0, 255.0) as u8 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cot() {
+        let w = Wave::new(Arc::new(|| {}));
+        assert_eq!(w.columns(0.0, 1e6, 3), vec![None; 3]);
+        {
+            let mut g = w.s.m.lock().unwrap();
+            g.dur = 120_000_000;
+            g.peaks = (0..24_001).map(|i| if i / 200 == 30 { 200 } else { 10 }).collect();
+            g.sec = g.peaks.clone().chunks(200).map(top_mid).collect();
+            g.have = vec![true, false, false];
+        }
+        // nhìn cả video: cột chứa giây 30 cao hẳn lên, phút chưa đọc để trống
+        let v = w.columns(0.0, 120e6, 24);
+        assert_eq!((v[5], v[6], v[12]), (Some((10, 10)), Some((200, 48)), None));
+        // phóng to: từng 5 ms
+        let v = w.columns(29.99e6, 30.01e6, 4);
+        assert_eq!(v, vec![Some((10, 10)), Some((10, 10)), Some((200, 200)), Some((200, 200))]);
+    }
 }
