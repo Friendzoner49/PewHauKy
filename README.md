@@ -73,6 +73,7 @@ The full list is in **Help > Keyboard shortcuts**.
 - When the source is a low-bitrate AV1 or VP9 file, YouTube's recommended level can make the export several times larger than the source. Choose H.265, **−30%** or your own bitrate for a smaller file.
 - Videos shot on a phone with a rotation flag are not supported yet. The app says so when you open one.
 - The **Timeline & title** tab is optional. It needs a separate engine, installed on your PC, that is not part of this repository. PewHauKy itself never talks to an AI service. Everything else works without the engine.
+- With [PewPew Tracker](https://github.com/Friendzoner49/youtube-chat-overlay/tree/pewpew-tracker) on the same PC, that tab can get the automatic subtitles of your own YouTube videos and send an approved title and timeline to Tracker. YouTube changes only when you confirm in Tracker. PewHauKy never holds a YouTube login.
 
 ## Report a problem
 
@@ -96,6 +97,7 @@ For a test build on Linux, use `<folder>/build-deps.sh linux`, then `PEW_FFMPEG_
 | `player`, `audio`, `thumbs`, `wave`, `gl` | Preview |
 | `app`, `view`, `dialogs`, `keys` | Interface and shortcuts |
 | `tt`, `bomay` | Timeline tab and the calls to its engine |
+| `noi` | The local link to PewPew Tracker |
 | `theme`, `taskbar`, `update` | Colors, taskbar progress, updates |
 | `lang`, `lang_table` | Languages |
 

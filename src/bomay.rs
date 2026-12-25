@@ -36,10 +36,10 @@ fn conf_of(t: &str) -> Conf {
 pub enum St { ChoLam, CanNgay, ChoPhuDe, ChoClaude, Loi, CanXem, SanSang, DaDuyet, DaDang, BoQua, La }
 pub const STATES: [(&str, St); 10] = [("cho-lam", St::ChoLam), ("can-ngay", St::CanNgay), ("cho-phu-de", St::ChoPhuDe), ("cho-claude", St::ChoClaude), ("loi", St::Loi), ("can-xem", St::CanXem), ("san-sang", St::SanSang), ("da-duyet", St::DaDuyet), ("da-dang", St::DaDang), ("bo-qua", St::BoQua)];
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Nut { LamNgay, BoQua, Ngay, ThuLai, DungFile, Duyet, LamLai, Chep, MoVideo }
+pub enum Nut { LamNgay, BoQua, Ngay, ThuLai, DungFile, Duyet, LamLai, Day, Chep, MoVideo }
 impl St {
     pub fn of(s: &str) -> St { STATES.iter().find(|x| x.0 == s).map(|x| x.1).unwrap_or(St::La) }
-    /// Nút hiện ở mỗi trạng thái. Nút đăng YouTube sẽ thêm vào DaDuyet khi app có phần đó.
+    /// Nút hiện ở mỗi trạng thái. Day là đẩy sang app PewPew Tracker, nơi giữ kết nối YouTube (noi.rs).
     pub fn nut(self) -> &'static [Nut] {
         match self {
             St::ChoLam => &[Nut::LamNgay, Nut::BoQua],
@@ -47,7 +47,7 @@ impl St {
             St::ChoPhuDe => &[Nut::ThuLai, Nut::DungFile],
             St::ChoClaude | St::Loi => &[Nut::ThuLai],
             St::CanXem | St::SanSang => &[Nut::Duyet, Nut::LamLai],
-            St::DaDuyet => &[Nut::Chep],
+            St::DaDuyet => &[Nut::Day, Nut::Chep],
             St::DaDang => &[Nut::MoVideo],
             St::BoQua | St::La => &[],
         }
@@ -108,11 +108,15 @@ pub enum Viec {
     Quet, Duyet(String), BoQua(String),
     Luu { id: String, o: O, chu: String },
     TenHoi { id: String, nghe: String, dung: String },
+    /// làm từ phụ đề mà Tracker vừa tải, cho dòng `hang` đang chờ phụ đề của video `yid`
+    PhuDe { hang: String, yid: String, file: String, ngay: Option<String>, loai: Option<String>, dai: Option<i64> },
+    GanLink { id: String, yid: String },
+    DaDang(String),
 }
 impl Viec {
     /// lệnh nặng chạy lần lượt, bộ máy chỉ nhận mỗi lúc một lệnh
-    pub fn nang(&self) -> bool { matches!(self, Viec::Lam { .. } | Viec::LamTiep { .. } | Viec::Quet | Viec::Duyet(_)) }
-    pub fn id(&self) -> Option<&str> { match self { Viec::Lam { nguon: s, .. } | Viec::Duyet(s) | Viec::BoQua(s) | Viec::Luu { id: s, .. } | Viec::TenHoi { id: s, .. } => Some(s), _ => None } }
+    pub fn nang(&self) -> bool { matches!(self, Viec::Lam { .. } | Viec::LamTiep { .. } | Viec::Quet | Viec::Duyet(_) | Viec::PhuDe { .. }) }
+    pub fn id(&self) -> Option<&str> { match self { Viec::Lam { nguon: s, .. } | Viec::Duyet(s) | Viec::BoQua(s) | Viec::Luu { id: s, .. } | Viec::TenHoi { id: s, .. } | Viec::PhuDe { hang: s, .. } | Viec::GanLink { id: s, .. } | Viec::DaDang(s) => Some(s), _ => None } }
     pub fn lenh(&self, dai: Option<i64>) -> Vec<String> {
         let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         match self {
@@ -124,6 +128,15 @@ impl Viec {
             Viec::BoQua(id) => v(&["bo-qua", id]),
             Viec::Luu { id, .. } => v(&["luu", id]),
             Viec::TenHoi { id, .. } => v(&["ten", id]),
+            Viec::GanLink { id, yid } => v(&["gan-link", id, &format!("https://www.youtube.com/watch?v={yid}")]),
+            Viec::DaDang(id) => v(&["da-dang", id]),
+            Viec::PhuDe { file, ngay, loai, dai, .. } => {
+                let mut o = v(&["lam", file]);
+                if let Some(n) = ngay { o.extend(v(&["--ngay", n])); }
+                if let Some(l) = loai { o.extend(v(&["--loai", l])); }
+                if let Some(d) = dai { o.extend(v(&["--dai", &d.to_string()])); }
+                o
+            }
             Viec::Lam { nguon, ngay, video, lam_lai } => {
                 let mut o = v(&["lam", nguon]);
                 if let Some(n) = ngay { o.extend(v(&["--ngay", n])); }
@@ -141,7 +154,7 @@ impl Viec {
             _ => None,
         }
     }
-    fn han(&self) -> Duration { Duration::from_secs(60 * match self { Viec::Lam { .. } => 40, Viec::LamTiep { .. } => 180, Viec::Quet | Viec::Duyet(_) => 10, _ => 2 }) }
+    fn han(&self) -> Duration { Duration::from_secs(60 * match self { Viec::Lam { .. } | Viec::PhuDe { .. } => 40, Viec::LamTiep { .. } => 180, Viec::Quet | Viec::Duyet(_) => 10, _ => 2 }) }
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct Hong { pub ma: String, pub loi: String }
@@ -297,9 +310,13 @@ fn vong(c: &Chung, nang: bool) {
         let cho = if nang { &c.nang } else { &c.nhe };
         let ds = || chay(&dir, &Viec::Ds.lenh(None), None, Viec::Ds.han(), cho, |_| {});
         let mut ra = vec![];
+        let pd = matches!(v, Viec::PhuDe { .. });
         let skip = if v == (Viec::LamTiep { tu_dong: true }) {
             hen = Instant::now() + every();
             !ds().map(|d| videos(&d).iter().any(|v| v.dang_cho())).unwrap_or(false)
+        } else if let Viec::PhuDe { hang, .. } = &v {
+            // trong lúc chờ tới lượt, bộ máy có thể đã tự lấy được phụ đề của video này: khỏi tốn thêm một lượt Claude
+            ds().map(|d| !videos(&d).iter().any(|v| v.id == *hang && matches!(v.st, St::ChoPhuDe | St::Loi))).unwrap_or(false)
         } else { false };
         if !skip {
             // thời lượng thật của file video, để bộ máy biết phụ đề có phải của bản chưa cắt không
@@ -309,7 +326,7 @@ fn vong(c: &Chung, nang: bool) {
         }
         let mut t = c.m.lock().unwrap();
         // danh sách mới đọc ở luồng lệnh nhẹ, sau các lần lưu, nên không bao giờ mang chữ cũ hơn lần lưu cuối
-        if nang && !ra.is_empty() && !t.nhe.contains(&Viec::Ds) { t.nhe.push_back(Viec::Ds); c.cv.notify_all(); }
+        if nang && (!ra.is_empty() || skip && pd) && !t.nhe.contains(&Viec::Ds) { t.nhe.push_back(Viec::Ds); c.cv.notify_all(); }
         if nang { t.dang = None; } else { t.nhe_dang = false; }
         if t.dir == dir { t.ra.extend(ra); }
         drop(t);
@@ -346,7 +363,7 @@ mod tests {
     #[test]
     fn nut_theo_trang_thai() {
         use Nut::*;
-        let want: [(&str, &[Nut]); 10] = [("cho-lam", &[LamNgay, BoQua]), ("can-ngay", &[Ngay]), ("cho-phu-de", &[ThuLai, DungFile]), ("cho-claude", &[ThuLai]), ("loi", &[ThuLai]), ("can-xem", &[Duyet, LamLai]), ("san-sang", &[Duyet, LamLai]), ("da-duyet", &[Chep]), ("da-dang", &[MoVideo]), ("bo-qua", &[])];
+        let want: [(&str, &[Nut]); 10] = [("cho-lam", &[LamNgay, BoQua]), ("can-ngay", &[Ngay]), ("cho-phu-de", &[ThuLai, DungFile]), ("cho-claude", &[ThuLai]), ("loi", &[ThuLai]), ("can-xem", &[Duyet, LamLai]), ("san-sang", &[Duyet, LamLai]), ("da-duyet", &[Day, Chep]), ("da-dang", &[MoVideo]), ("bo-qua", &[])];
         for (s, n) in want { assert_eq!(St::of(s).nut(), n, "{s}"); }
         assert!(St::of("gi-do").nut().is_empty());
     }
@@ -363,6 +380,10 @@ mod tests {
         let s = Viec::Luu { id: "a".into(), o: O::Timeline, chu: "00:00 A\n01:00 \"B\"".into() };
         assert_eq!(serde_json::from_str::<Value>(&s.vao().unwrap()).unwrap(), json!({"timeline_chu": "00:00 A\n01:00 \"B\""}));
         assert!(!s.nang() && l.nang());
+        let p = Viec::PhuDe { hang: "aBcDeFgHi_1".into(), yid: "aBcDeFgHi_1".into(), file: "D:\\a.srt".into(), ngay: Some("5/6/2025".into()), loai: Some("Livestream".into()), dai: Some(1866) };
+        assert_eq!(p.lenh(None), ["lam", "D:\\a.srt", "--ngay", "5/6/2025", "--loai", "Livestream", "--dai", "1866"]);
+        assert!(p.nang() && p.id() == Some("aBcDeFgHi_1"));
+        assert_eq!(Viec::GanLink { id: "SRT-1".into(), yid: "aBcDeFgHi_1".into() }.lenh(None), ["gan-link", "SRT-1", "https://www.youtube.com/watch?v=aBcDeFgHi_1"]);
     }
     #[test]
     fn file_cong() {

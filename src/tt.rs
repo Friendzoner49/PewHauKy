@@ -4,6 +4,7 @@ use crate::app::*;
 use crate::bomay::{conf, moc, videos, BoMay, Conf, Hong, Nut, St, Video, Viec, O};
 use crate::dialogs::{btn, main_btn, win};
 use crate::lang::Tip;
+use crate::noi::{self, Gui, Noi, Ra, So, Tt as Tk, Xin};
 use crate::project::file_name;
 use crate::theme::th;
 use crate::util::{data_dir, hms, save_atomic};
@@ -69,13 +70,24 @@ pub struct Tt {
     ngay: String,
     dir_edit: Option<String>,
     nhap: Vec<Nhap>,
+    /// app PewPew Tracker: tải phụ đề, thay tiêu đề và mô tả trên YouTube
+    noi: Noi,
+    so: So,
+    /// lúc hỏi lại phụ đề của từng video YouTube, và lỗi lần hỏi trước
+    pd_hen: HashMap<String, u64>,
+    pd_loi: HashMap<String, String>,
+    /// các việc nối sổ với bộ máy, mỗi việc chỉ tự thử một lần trong một lần mở app
+    da_thu: HashSet<String>,
+    hoi_luc: Instant,
+    link_yt: String,
+    khong_mo: bool,
 }
 pub fn la_phu_de(p: &Path) -> bool { p.extension().map(|e| e.eq_ignore_ascii_case("srt") || e.eq_ignore_ascii_case("vtt")).unwrap_or(false) }
 fn so_file() -> PathBuf { data_dir().join("timeline-nhap.json") }
 impl Tt {
     pub fn new(ctx: &egui::Context, dir: &str) -> Tt {
-        let c = ctx.clone();
-        let mut t = Tt { bm: BoMay::new(move || c.request_repaint()), conf: Conf::None, conf_at: Instant::now(), link: String::new(), video: None, hoi: None, ds: None, ds_loi: None, thieu: None, view: None, sua: HashMap::new(), hong: HashMap::new(), sau: None, ten: HashMap::new(), ten_cho: HashSet::new(), ngay: String::new(), dir_edit: None, nhap: vec![] };
+        let (c, c2) = (ctx.clone(), ctx.clone());
+        let mut t = Tt { bm: BoMay::new(move || c.request_repaint()), conf: Conf::None, conf_at: Instant::now(), link: String::new(), video: None, hoi: None, ds: None, ds_loi: None, thieu: None, view: None, sua: HashMap::new(), hong: HashMap::new(), sau: None, ten: HashMap::new(), ten_cho: HashSet::new(), ngay: String::new(), dir_edit: None, nhap: vec![], noi: Noi::new(move || c2.request_repaint()), so: So::doc(), pd_hen: HashMap::new(), pd_loi: HashMap::new(), da_thu: HashSet::new(), hoi_luc: Instant::now(), link_yt: String::new(), khong_mo: false };
         if let Some((n, v)) = std::fs::read_to_string(so_file()).ok().and_then(|s| serde_json::from_str::<(Vec<Nhap>, Vec<Viec>)>(&s).ok()) {
             t.nhap = n;
             for v in v { if let Some(k) = v.id().map(String::from) { t.hong.insert(k, (v, Hong { ma: "dut".into(), loi: String::new() })); } }
@@ -92,7 +104,7 @@ impl Tt {
     /// đổi sang thư mục bộ máy khác
     pub fn doi(&mut self, dir: &str) {
         self.ds = None; self.ds_loi = None; self.thieu = None; self.view = None; self.sau = None; self.dir_edit = None;
-        self.sua.clear(); self.hong.clear(); self.ten.clear(); self.ten_cho.clear();
+        self.sua.clear(); self.hong.clear(); self.ten.clear(); self.ten_cho.clear(); self.da_thu.clear();
         self.noi(dir);
     }
     pub fn reload(&mut self) { if let Conf::Ok(_) = self.conf { self.bm.gui(Viec::Ds); } }
@@ -110,6 +122,7 @@ impl Tt {
     }
     fn gui(&mut self, v: Viec) { if let Some(i) = v.id() { self.hong.remove(i); } self.bm.gui(v); }
     pub fn dong(&mut self) {
+        self.noi.dong();
         for id in self.sua.keys().cloned().collect::<Vec<_>>() { self.luu(&id, true); }
         let dang_do: Vec<Viec> = self.bm.het().into_iter().chain(self.hong.values().filter(|h| h.1.ma == "dut").map(|h| h.0.clone())).filter(|v| matches!(v, Viec::Lam { nguon, .. } if !self.co(nguon))).collect();
         self.bm.dong(Duration::from_secs(6));
@@ -117,6 +130,110 @@ impl Tt {
         // chữ bộ máy chưa nhận thì giữ lại cho lần mở sau
         let nhap: Vec<Nhap> = self.sua.iter().flat_map(|(id, s)| [(O::TieuDe, &s.tieu_de), (O::Timeline, &s.timeline)].into_iter().filter(|x| x.1.sua()).map(|(o, f)| (id.clone(), o, f.goc.clone(), f.chu.clone())).collect::<Vec<_>>()).chain(self.nhap.drain(..)).collect();
         if nhap.is_empty() && dang_do.is_empty() { let _ = std::fs::remove_file(so_file()); } else { let _ = save_atomic(&so_file(), &serde_json::to_string(&(nhap, dang_do)).unwrap_or_default()); }
+    }
+}
+
+/// mã YouTube của một video: bộ máy ghi, hoặc app nhớ. Dòng đang chờ phụ đề YouTube thì id chính là mã YouTube.
+fn ma_yt(so: &So, v: &Video) -> Option<String> {
+    v.youtube_id.clone().filter(|y| noi::ma_dung(y)).or_else(|| so.yid.get(&v.id).cloned()).or_else(|| Some(v.id.clone()).filter(|i| v.st == St::ChoPhuDe && !i.starts_with("SRT-") && noi::ma_dung(i)))
+}
+
+/// bản đã đẩy có đúng là chữ hiện giờ không
+fn dung_ban(g: &Gui, v: &Video) -> bool { v.tieu_de.trim() == g.td && v.timeline.trim() == g.tl }
+
+// ------------------------------------------------------------ nối với Tracker
+impl Tt {
+    fn da(&mut self, k: String) -> bool { !self.da_thu.insert(k) }
+    /// đẩy bản đã duyệt sang Tracker. Tracker chưa mở thì mở nó.
+    fn day(&mut self, id: &str) {
+        let Some((v, yid)) = self.ds.iter().flatten().find(|v| v.id == id).and_then(|v| Some((v.clone(), ma_yt(&self.so, v)?))) else { return };
+        let g = Gui { r: noi::ma_moi(id), id: id.into(), yid, td: v.tieu_de.trim().into(), tl: v.timeline.trim().into(), s: "gui".into(), ..Default::default() };
+        self.so.gui.insert(id.into(), g.clone());
+        self.so.ghi();
+        self.khong_mo = false;
+        self.noi.xin(if matches!(self.noi.tt(), Tk::Mo { .. }) { Xin::Gui(g) } else { Xin::Hien });
+    }
+    /// mỗi khung hình: nhận trả lời của Tracker rồi làm bước kế. Trả về các câu cần báo.
+    fn noi_tick(&mut self) -> Vec<String> {
+        let (mut bao, mut ghi) = (vec![], false);
+        for r in self.noi.lay() {
+            match r {
+                Ra::PhuDe(y, p) => { self.pd_loi.remove(&y); self.pd_hen.remove(&y); self.da_thu.remove(&format!("lam {y}")); self.so.phu_de.insert(y, p); ghi = true; }
+                Ra::ChuaCo(y, t) => { self.pd_loi.remove(&y); self.pd_hen.insert(y, t); }
+                Ra::PhuDeLoi(y, ma, e) => { self.pd_hen.insert(y.clone(), noi::gio() + if ma == "notMine" { 86400 } else { 1800 }); self.pd_loi.insert(y, e); }
+                Ra::DaGui(r, k) => if let Some(g) = self.so.gui.values_mut().find(|g| g.r == r && g.s == "gui") { match k { Ok(()) => g.s = "new".into(), Err(e) => { g.s = "loi".into(); g.loi = e; } } ghi = true; },
+                Ra::Kq(m) => for g in self.so.gui.values_mut().filter(|g| g.cho() || g.s == "done") {
+                    let Some(s) = m.get(&g.r) else { continue };
+                    let s = if s == "unknown" && g.rut { "withdrawn" } else { s };
+                    if *s == g.s || s == "unknown" && g.s == "gui" || g.s == "done" && s != "undone" { continue; }
+                    g.s = s.into();
+                    ghi = true;
+                    if s == "done" { bao.push(t!("Đã lên YouTube: {}", short(&g.td, 60))); }
+                },
+                Ra::DaRut(_) => {}
+                Ra::KhongMo => self.khong_mo = true,
+            }
+        }
+        let tk = self.noi.tt();
+        let mo = matches!(tk, Tk::Mo { .. });
+        if mo { self.khong_mo = false; }
+        let ds = self.ds.clone().unwrap_or_default();
+        // sửa tiếp sau khi đẩy: bản đang chờ trong Tracker đã cũ, tự rút lại
+        for g in self.so.gui.values_mut().filter(|g| g.cho() && !g.rut) {
+            if let Some(v) = ds.iter().find(|v| v.id == g.id) { if !matches!(v.st, St::DaDuyet | St::DaDang) || !dung_ban(g, v) { g.rut = true; ghi = true; } }
+        }
+        if mo && self.hoi_luc.elapsed() > Duration::from_secs(if self.so.gui.values().any(|g| g.cho()) { 2 } else { 10 }) {
+            self.hoi_luc = Instant::now();
+            for g in self.so.gui.values().filter(|g| g.cho()) { if g.rut { self.noi.xin(Xin::Rut(g.r.clone())); } else if g.s == "gui" { self.noi.xin(Xin::Gui(g.clone())); } }
+            let l: Vec<String> = self.so.gui.values().filter(|g| g.s == "new" || g.cho() && g.rut || g.s == "done" && ds.iter().any(|v| v.id == g.id)).map(|g| g.r.clone()).collect();
+            if !l.is_empty() { self.noi.xin(Xin::Hoi(l)); }
+        }
+        // YouTube đã đổi: báo bộ máy, trừ khi chữ đã sửa tiếp
+        for g in self.so.gui.values().filter(|g| g.s == "done" && !g.bao).cloned().collect::<Vec<_>>() {
+            let Some(v) = ds.iter().find(|v| v.id == g.id) else { continue };
+            if v.st == St::DaDang || !dung_ban(&g, v) { if let Some(g) = self.so.gui.get_mut(&g.id) { g.bao = true; ghi = true; } }
+            else if v.st == St::DaDuyet && !self.da(format!("dang {}", g.r)) { self.bm.gui(Viec::DaDang(g.id.clone())); }
+        }
+        // video đang chờ phụ đề: lấy qua Tracker. Bộ máy đang tự thử lại thì chờ nó xong, vì cách đó không tốn hạn mức.
+        let tu_thu = self.bm.het().iter().any(|v| matches!(v, Viec::LamTiep { .. }));
+        for v in ds.iter().filter(|v| matches!(v.st, St::ChoPhuDe | St::Loi)) {
+            let Some(y) = ma_yt(&self.so, v) else { continue };
+            if self.so.phu_de.get(&y).and_then(|p| p.id.as_ref()) == Some(&v.id) { continue; }
+            match self.so.phu_de.get(&y).cloned() {
+                Some(p) if p.id.is_some() => {
+                    // đã có dòng mới làm từ phụ đề: ẩn dòng chờ cũ của cùng video
+                    let moi = ds.iter().any(|x| Some(&x.id) == p.id.as_ref() && x.st != St::Loi);
+                    if moi && !self.da(format!("bo {}", v.id)) { self.bm.gui(Viec::BoQua(v.id.clone())); }
+                }
+                Some(p) if Path::new(&p.file).is_file() => if !self.bm.ban(&v.id) && !self.hong.contains_key(&v.id) && !self.da(format!("lam {y}")) {
+                    self.bm.gui(Viec::PhuDe { hang: v.id.clone(), yid: y, file: p.file, ngay: p.ngay, loai: p.loai, dai: p.dai });
+                },
+                _ => if v.st == St::ChoPhuDe && tk == (Tk::Mo { noi: true, sua: true }) && !tu_thu && !self.bm.ban(&v.id) && noi::gio() >= self.pd_hen.get(&y).copied().unwrap_or(0) {
+                    self.pd_hen.insert(y.clone(), noi::gio() + 60);
+                    self.noi.xin(Xin::PhuDe { yid: y, ngay: false });
+                },
+            }
+        }
+        // ghi link vào bộ máy cho các dòng làm từ phụ đề, sau khi dòng chờ cũ đã được ẩn
+        for v in ds.iter().filter(|v| self.so.yid.contains_key(&v.id)).cloned().collect::<Vec<_>>() {
+            let y = self.so.yid[&v.id].clone();
+            if v.youtube_id.is_some() { self.so.yid.remove(&v.id); ghi = true; continue; }
+            if ds.iter().any(|x| x.id != v.id && ma_yt(&self.so, x).as_ref() == Some(&y)) || self.bm.ban(&v.id) || self.da(format!("gan {}", v.id)) { continue; }
+            self.bm.gui(Viec::GanLink { id: v.id.clone(), yid: y });
+        }
+        if ghi { self.so.ghi(); }
+        bao
+    }
+    /// bộ máy đổi mã của một video (sau khi gắn link): đổi theo trong sổ
+    fn doi_ma(&mut self, cu: &str, moi: &str) {
+        if cu == moi { return; }
+        if let Some(y) = self.so.yid.remove(cu) { self.so.yid.insert(moi.into(), y); }
+        if let Some(mut g) = self.so.gui.remove(cu) { g.id = moi.into(); self.so.gui.insert(moi.into(), g); }
+        for p in self.so.phu_de.values_mut() { if p.id.as_deref() == Some(cu) { p.id = Some(moi.into()); } }
+        if let Some(l) = &mut self.ds { l.retain(|v| v.id != cu); }
+        if let Some(s) = self.sua.remove(cu) { self.sua.insert(moi.into(), s); }
+        if self.view.as_deref() == Some(cu) { self.view = Some(moi.into()); }
+        self.so.ghi();
     }
 }
 
@@ -171,7 +288,9 @@ fn chu_dang(d: &crate::bomay::Dang) -> String {
 pub fn tick(a: &mut App, ctx: &egui::Context) {
     for (v, r) in a.tt.bm.lay() { xong(a, v, r); }
     let (here, modal) = (a.tab == Tab::Timeline, a.modal());
+    for s in a.tt.noi_tick() { a.say(s); }
     let tt = &mut a.tt;
+    if tt.ds.iter().flatten().any(|v| v.st == St::ChoPhuDe) || tt.so.gui.values().any(|g| g.cho()) { ctx.request_repaint_after(Duration::from_secs(if tt.so.gui.values().any(|g| g.cho()) { 3 } else { 30 })); }
     if let Some(l) = &tt.ds {
         for (id, o, goc, chu) in std::mem::take(&mut tt.nhap) {
             // chữ gõ dở ở lần trước, chỉ dùng khi bộ máy vẫn giữ đúng bản mà bạn đã sửa
@@ -230,6 +349,21 @@ fn xong(a: &mut App, viec: Viec, r: Result<Value, Hong>) {
         }
         (Viec::Quet, Err(h)) => { tt.hong.insert(String::new(), (Viec::Quet, h)); }
         (Viec::Lam { nguon, ngay, video, lam_lai: false }, Err(h)) if h.ma == "da-co-chuong" => tt.hoi = Some(Viec::Lam { nguon, ngay, video, lam_lai: true }),
+        (Viec::PhuDe { hang, yid, .. }, Ok(d)) if Video::of(&d).is_some() => {
+            let m = Video::of(&d).unwrap();
+            if let Some(p) = tt.so.phu_de.get_mut(&yid) { p.id = Some(m.id.clone()); }
+            if m.id != hang && m.youtube_id.is_none() { tt.so.yid.insert(m.id.clone(), yid); }
+            tt.so.ghi();
+            if tt.view.as_deref() == Some(&hang) { tt.view = Some(m.id.clone()); }
+            noi = Some(format!("{}: {}", short(m.ten_hien(), 50), trang_thai(&m).0));
+            tt.thay(m);
+        }
+        (Viec::GanLink { id, .. }, Ok(d)) => { if let Some(m) = Video::of(&d) { tt.doi_ma(&id, &m.id); tt.thay(m); } }
+        // bộ máy chưa ghi được link thì app vẫn nhớ, không cần báo
+        (Viec::GanLink { .. }, Err(_)) => {}
+        (Viec::DaDang(id), Ok(d)) => { if let Some(g) = tt.so.gui.get_mut(&id) { g.bao = true; } tt.so.ghi(); if let Some(m) = Video::of(&d) { tt.thay(m); } }
+        (Viec::DaDang(id), Err(h)) => if h.ma == "dang-ban" { if let Some(r) = tt.so.gui.get(&id).map(|g| g.r.clone()) { tt.da_thu.remove(&format!("dang {r}")); } },
+        (v @ Viec::PhuDe { .. }, r) => { tt.hong.insert(v.id().unwrap_or("").into(), (v, r.err().unwrap_or(Hong { ma: "dut".into(), loi: String::new() }))); }
         (v @ (Viec::Lam { .. } | Viec::Duyet(_) | Viec::BoQua(_)), Err(h)) => { tt.hong.insert(v.id().unwrap_or("").into(), (v, h)); }
         (v @ (Viec::Lam { .. } | Viec::Duyet(_) | Viec::BoQua(_)), Ok(d)) => {
             let nguon = v.id().unwrap_or("").to_string();
@@ -250,7 +384,7 @@ fn xong(a: &mut App, viec: Viec, r: Result<Value, Hong>) {
 }
 
 // ------------------------------------------------------------ vẽ
-enum Lam { Chay(Viec), Sau(String, Viec), Hoi(Viec), Chep(String), Nhay(i64), Pick(Pick), Mo(String), Doi(String) }
+enum Lam { Day(String), Rut(String), MoTracker, LayPhuDe(String), GanLink(String, String), Chay(Viec), Sau(String, Viec), Hoi(Viec), Chep(String), Nhay(i64), Pick(Pick), Mo(String), Doi(String) }
 pub fn dialog(a: &mut App, ctx: &egui::Context) {
     let Some(v) = a.tt.hoi.clone() else { return };
     let (mut ok, mut dong) = (false, ctx.input(|i| i.key_pressed(Key::Escape)));
@@ -301,6 +435,11 @@ pub fn draw(a: &mut App, ctx: &egui::Context) {
     for l in lam {
         match l {
             Lam::Chay(v) => a.tt.gui(v),
+            Lam::Day(id) => a.tt.day(&id),
+            Lam::Rut(id) => if let Some(g) = a.tt.so.gui.get_mut(&id) { g.rut = true; a.tt.so.ghi(); },
+            Lam::MoTracker => { a.tt.khong_mo = false; a.tt.noi.xin(Xin::Hien); }
+            Lam::LayPhuDe(y) => { a.tt.so.phu_de.remove(&y); a.tt.so.ghi(); a.tt.pd_loi.remove(&y); a.tt.da_thu.remove(&format!("lam {y}")); a.tt.noi.xin(Xin::PhuDe { yid: y, ngay: true }); }
+            Lam::GanLink(id, y) => { a.tt.link_yt.clear(); a.tt.so.yid.insert(id.clone(), y); a.tt.so.ghi(); a.tt.da_thu.remove(&format!("gan {id}")); }
             Lam::Sau(id, v) => a.tt.sau = Some((id, v)),
             Lam::Hoi(v) => a.tt.hoi = Some(v),
             Lam::Chep(s) => { ctx.copy_text(s); a.say(t!("Đã chép.")); }
@@ -370,7 +509,7 @@ fn nhap(tt: &mut Tt, ui: &mut Ui, lam: &mut Vec<Lam>) {
             ui.horizontal(|ui| {
                 ui.add(Spinner::new().size(15.0).color(th().acc));
                 let ten = match &d.viec {
-                    Viec::Lam { nguon, .. } | Viec::Duyet(nguon) => tt.ds.iter().flatten().find(|v| v.id == *nguon).map(|v| v.ten_hien().to_string()).unwrap_or_else(|| ten_nguon(nguon)),
+                    Viec::Lam { nguon, .. } | Viec::Duyet(nguon) | Viec::PhuDe { hang: nguon, .. } => tt.ds.iter().flatten().find(|v| v.id == *nguon).map(|v| v.ten_hien().to_string()).unwrap_or_else(|| ten_nguon(nguon)),
                     Viec::Quet => t!("Tìm video mới trên kênh").into(),
                     _ => t!("Các video đang chờ").into(),
                 };
@@ -419,7 +558,7 @@ fn danh_sach(tt: &mut Tt, ui: &mut Ui) {
             let x = r.right() - 8.0 - g.size().x;
             p.galley(pos2(x, r.top() + 32.0 - g.size().y / 2.0), g, th().dim);
             p.with_clip_rect(Rect::from_min_max(r.min + vec2(8.0, 0.0), pos2(x - 6.0, r.bottom()))).text(pos2(r.left() + 8.0, r.top() + 32.0), Align2::LEFT_CENTER, s, FontId::proportional(11.5), c);
-            if e.tip(v.ten_hien()).clicked() && !on { tt.view = Some(v.id.clone()); tt.ngay.clear(); }
+            if e.tip(v.ten_hien()).clicked() && !on { tt.view = Some(v.id.clone()); tt.ngay.clear(); tt.link_yt.clear(); }
         }
     });
 }
@@ -468,9 +607,16 @@ fn chi_tiet(tt: &mut Tt, ui: &mut Ui, dai: i64, lam: &mut Vec<Lam>) {
                 if ui.add_enabled(ok, if ok { chinh(t!("Duyệt")) } else { Button::new(t!("Duyệt")) }).tip(if ok { t!("Đồng ý với tiêu đề và timeline này") } else { t!("Hãy sửa chỗ đang báo đỏ trước.") }).clicked() { lam.push(Lam::Sau(id.clone(), Viec::Duyet(id.clone()))); }
             }
             Nut::LamLai => if ui.button(chu_lam_lai()).tip(t!("Làm timeline và tiêu đề mới, tốn thêm một lượt Claude")).clicked() { lam.push(Lam::Hoi(lai(true))); },
-            Nut::Chep => if ui.add(chinh(t!("Chép cả hai"))).tip(t!("Chép tiêu đề và timeline để dán vào YouTube")).clicked() { lam.push(Lam::Chep(format!("{}\n\n{}", s.tieu_de.chu.trim(), s.timeline.chu.trim()))); },
+            Nut::Day => {
+                let co = ma_yt(&tt.so, &v).is_some();
+                let g = tt.so.gui.get(&id);
+                let ok = co && s.yen() && !g.map(|g| g.cho() || g.s == "done" && dung_ban(g, &v)).unwrap_or(false);
+                if ui.add_enabled(ok, if ok { chinh(t!("Đẩy sang Tracker")) } else { Button::new(t!("Đẩy sang Tracker")) }).tip(if co { t!("Tracker hiện bản cũ và bản mới, bạn bấm ở đó thì YouTube mới đổi") } else { t!("Gắn link YouTube của video này trước") }).clicked() { lam.push(Lam::Day(id.clone())); }
+            }
+            Nut::Chep => if ui.button(t!("Chép cả hai")).tip(t!("Chép tiêu đề và timeline để dán vào YouTube")).clicked() { lam.push(Lam::Chep(format!("{}\n\n{}", s.tieu_de.chu.trim(), s.timeline.chu.trim()))); },
             Nut::MoVideo => if let Some(y) = v.youtube_id.as_ref().filter(|y| y.len() == 11 && y.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) { if ui.add(chinh(t!("Mở video"))).tip(t!("Mở video trên YouTube trong trình duyệt")).clicked() { lam.push(Lam::Mo(y.clone())); } },
         } }));
+        khoi_tracker(&tt.noi, &tt.so, &tt.pd_hen, &tt.pd_loi, &mut tt.link_yt, tt.khong_mo, ui, &v, ban, lam);
         if !matches!(v.st, St::CanXem | St::SanSang | St::DaDuyet | St::DaDang) && v.tieu_de.is_empty() && v.timeline.is_empty() { return; }
         ui.add_space(6.0);
         if !v.ten.is_empty() { ten_hoi(&mut tt.ten, &mut tt.ten_cho, ui, &v, ban, lam); }
@@ -494,6 +640,78 @@ fn chi_tiet(tt: &mut Tt, ui: &mut Ui, dai: i64, lam: &mut Vec<Lam>) {
     });
     let luu = ui.data_mut(|d| d.remove_temp::<bool>(Id::new("tt-luu"))).unwrap_or(false);
     if luu { tt.luu(&id, true); }
+}
+/// phần nói chuyện với Tracker trong chi tiết của một video: phụ đề, link, và lần đẩy gần nhất
+#[allow(clippy::too_many_arguments)]
+fn khoi_tracker(noi: &Noi, so: &So, hen: &HashMap<String, u64>, loi: &HashMap<String, String>, link: &mut String, khong_mo: bool, ui: &mut Ui, v: &Video, ban: bool, lam: &mut Vec<Lam>) {
+    let (tk, yid) = (noi.tt(), ma_yt(so, v));
+    // Tracker chưa sẵn sàng: nói lý do và cho mở nó
+    let chua = |ui: &mut Ui, lam: &mut Vec<Lam>, can_sua: bool| -> bool {
+        let s = match &tk {
+            _ if noi.dang_mo() => { ui.add(Spinner::new().size(13.0).color(th().acc)); ui.label(t!("Đang mở Tracker…")); return true; }
+            Tk::ChuaCo | Tk::ChuaBiet => { ui.label(RichText::new(t!("Chưa thấy PewPew Tracker bản 0.3.0 trở lên. Cập nhật Tracker rồi mở nó một lần.")).color(th().dim)); return true; }
+            Tk::KhacBan => { ui.colored_label(th().warn, t!("PewHauKy và Tracker đang khác bản. Hãy cập nhật cả hai app.")); return true; }
+            Tk::Tat if khong_mo => t!("Không tự mở được Tracker, bạn mở nó bằng tay nhé."),
+            Tk::Tat => t!("PewPew Tracker đang đóng."),
+            Tk::Mo { noi: false, .. } => t!("Tracker chưa nối YouTube. Nối trong Cài đặt của Tracker."),
+            Tk::Mo { sua: false, .. } if can_sua => t!("Tracker cần nối lại YouTube một lần, trong Cài đặt của Tracker."),
+            Tk::Mo { .. } => return false,
+        };
+        ui.colored_label(th().warn, s);
+        if ui.button(t!("Mở Tracker")).tip(t!("Mở app PewPew Tracker hoặc đưa nó lên trước")).clicked() { lam.push(Lam::MoTracker); }
+        true
+    };
+    if v.st == St::ChoPhuDe || v.st == St::Loi && so.phu_de.get(yid.as_deref().unwrap_or("")).map(|p| p.id.as_ref() != Some(&v.id)).unwrap_or(yid.is_some()) {
+        let Some(y) = yid.clone() else { return };
+        ui.horizontal_wrapped(|ui| {
+            if ban { return; }
+            if noi.dang_lay(&y) { ui.add(Spinner::new().size(13.0).color(th().acc)); ui.label(t!("Tracker đang lấy phụ đề từ YouTube…")); return; }
+            if chua(ui, lam, true) { return; }
+            if let Some(e) = loi.get(&y) { ui.colored_label(th().bad, e); }
+            else if let Some(t) = hen.get(&y).filter(|t| v.st == St::ChoPhuDe && **t > noi::gio()) {
+                let m = (t - noi::gio()).div_ceil(60);
+                ui.label(RichText::new(if m < 90 { t!("YouTube chưa có phụ đề tự động. Tracker hỏi lại sau {} phút.", m) } else { t!("YouTube chưa có phụ đề tự động. Tracker hỏi lại sau {} giờ.", (m + 30) / 60) }).color(th().dim));
+            }
+            if ui.button(t!("Lấy phụ đề ngay")).tip(t!("Nhờ Tracker tải phụ đề của video này qua tài khoản YouTube đã nối")).clicked() { lam.push(Lam::LayPhuDe(y.clone())); }
+        });
+        return;
+    }
+    if !matches!(v.st, St::DaDuyet | St::DaDang) { return; }
+    if yid.is_none() && v.st == St::DaDuyet {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t!("Link YouTube của video này:"));
+            let e = ui.add(TextEdit::singleline(link).margin(vec2(8.0, 5.0)).desired_width(300.0).hint_text("https://youtu.be/…"));
+            let m = noi::ma_link(link);
+            let b = ui.add_enabled(m.is_some(), Button::new(t!("Gắn link"))).tip(t!("Nhớ link này để đẩy tiêu đề và timeline đúng video"));
+            if let Some(m) = m { if b.clicked() || e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) { lam.push(Lam::GanLink(v.id.clone(), m)); } }
+            else if !link.trim().is_empty() { ui.colored_label(th().bad, t!("Link này không phải link video YouTube.")); }
+        });
+    }
+    let Some(g) = so.gui.get(&v.id) else {
+        // chưa đẩy lần nào: chỉ nói khi Tracker đang mở mà thiếu quyền, vì bấm Đẩy thì app tự mở Tracker
+        if v.st == St::DaDuyet && matches!(tk, Tk::Mo { sua: false, .. } | Tk::KhacBan | Tk::ChuaCo) { ui.horizontal_wrapped(|ui| { chua(ui, lam, true); }); }
+        return;
+    };
+    if g.s == "done" && (v.st == St::DaDang || !dung_ban(g, v)) { return; }
+    ui.horizontal_wrapped(|ui| {
+        let lai = match g.s.as_str() {
+            _ if g.cho() && g.rut => { ui.label(RichText::new(t!("Đang rút lại bản đã đẩy…")).color(th().dim)); return; }
+            "gui" => { if !chua(ui, lam, false) { ui.add(Spinner::new().size(13.0).color(th().acc)); ui.label(t!("Đang gửi sang Tracker…")); } if ui.button(t!("Rút lại")).tip(t!("Không đưa bản này lên YouTube nữa")).clicked() { lam.push(Lam::Rut(v.id.clone())); } return; }
+            "new" => {
+                ui.colored_label(th().acc, t!("Đang chờ bạn bấm Thay trên YouTube trong Tracker."));
+                if !chua(ui, lam, true) && ui.button(t!("Mở Tracker")).tip(t!("Mở app PewPew Tracker hoặc đưa nó lên trước")).clicked() { lam.push(Lam::MoTracker); }
+                if ui.button(t!("Rút lại")).tip(t!("Không đưa bản này lên YouTube nữa")).clicked() { lam.push(Lam::Rut(v.id.clone())); }
+                return;
+            }
+            "done" => { ui.colored_label(th().good, t!("Tracker đã thay trên YouTube.")); return; }
+            "loi" => { ui.colored_label(th().bad, &g.loi); false }
+            "undone" => { ui.colored_label(th().warn, t!("Bạn đã hoàn tác trên YouTube trong Tracker.")); true }
+            "rejected" => { ui.label(RichText::new(t!("Bạn đã bỏ bản này trong Tracker.")).color(th().dim)); false }
+            _ => { ui.label(RichText::new(t!("Bản đã đẩy không còn chờ trong Tracker.")).color(th().dim)); false }
+        };
+        // ở trạng thái đã đăng không có nút Đẩy, nên sau khi hoàn tác thì đẩy lại từ đây
+        if lai && v.st == St::DaDang && yid.is_some() && ui.button(t!("Đẩy lại sang Tracker")).tip(t!("Tracker hiện bản cũ và bản mới, bạn bấm ở đó thì YouTube mới đổi")).clicked() { lam.push(Lam::Day(v.id.clone())); }
+    });
 }
 fn luu_ngay(ui: &Ui) { ui.data_mut(|d| d.insert_temp(Id::new("tt-luu"), true)); }
 fn tinh_trang(f: &Truong, ui: &mut Ui) { if f.loi.is_none() && !f.yen() { ui.label(nho(if f.gui.is_some() { t!("Đang lưu…") } else { t!("Chưa lưu") })); } else if f.yen() && f.luc.is_some() { ui.label(nho(t!("Đã lưu"))); } }

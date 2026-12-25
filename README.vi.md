@@ -69,6 +69,7 @@ Danh sách đầy đủ ở menu **Trợ giúp > Phím tắt**.
 - Nếu video gốc là AV1 hoặc VP9 bitrate thấp, mức YouTube khuyến nghị có thể làm file xuất nặng gấp mấy lần file gốc. Muốn nhẹ hơn thì chọn H.265, **Nhẹ hơn 30%** hoặc tự đặt bitrate.
 - App chưa hỗ trợ video quay bằng điện thoại có cờ xoay hình, và sẽ báo khi bạn mở file.
 - Tab **Timeline & tiêu đề** là phần tùy chọn. Tab này cần một bộ máy riêng cài trên máy, không nằm trong kho mã này. Bản thân PewHauKy không gọi dịch vụ AI nào. Các phần khác chạy bình thường khi không có bộ máy.
+- Khi có [PewPew Tracker](https://github.com/Friendzoner49/youtube-chat-overlay/tree/pewpew-tracker) trên cùng máy, tab này lấy được phụ đề tự động của video trên kênh bạn, và đẩy tiêu đề, timeline đã duyệt sang Tracker. YouTube chỉ đổi khi bạn bấm trong Tracker. PewHauKy không giữ mã đăng nhập YouTube.
 
 ## Báo lỗi
 

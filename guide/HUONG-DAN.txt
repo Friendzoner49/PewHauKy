@@ -67,8 +67,16 @@ Tab này cần một bộ máy riêng cài trên máy, không đi kèm app. Ch�
 2. App vừa xuất video xong thì tự điền file đó ở dòng Video đã xuất, để bộ máy biết phụ đề có khớp bản đã cắt không. Bấm Bỏ nếu là video khác.
 3. Chọn video trong danh sách, chọn một tiêu đề gợi ý hoặc tự sửa. Chữ tự lưu khi bạn ngừng gõ.
 4. Bấm mũi tên cạnh một mốc để nhảy tới đó trong video đang mở.
-5. Bấm Duyệt, rồi Chép cả hai để dán vào YouTube.
+5. Bấm Duyệt, rồi Đẩy sang Tracker (xem dưới), hoặc Chép cả hai để tự dán vào YouTube.
 Video chờ phụ đề hoặc chờ Claude được thử lại lúc mở app và mỗi 30 phút.
+
+NỐI VỚI PEWPEW TRACKER (tùy chọn)
+Cần app PewPew Tracker 0.3.0 trở lên trên cùng máy, đã nối YouTube. Kết nối YouTube nằm ở Tracker, PewHauKy không giữ mã đăng nhập nào.
+1. Phụ đề: dán link video trên kênh của bạn. Khi YouTube chưa đưa phụ đề cho bộ máy (ví dụ video riêng tư), Tracker tải phụ đề tự động về và app làm timeline luôn, không cần tải file .srt bằng tay.
+2. Lên YouTube: bấm Duyệt, rồi Đẩy sang Tracker. Tracker hiện tiêu đề và mô tả cũ, mới. Bạn bấm Thay trên YouTube ở đó thì YouTube mới đổi.
+3. Video làm từ file phụ đề thì gắn link YouTube của nó trước khi đẩy.
+4. Sửa tiếp sau khi đẩy thì bản đang chờ tự được rút lại, bạn duyệt rồi đẩy lần nữa.
+Tracker đang đóng thì app tự mở khi bạn bấm Đẩy sang Tracker.
 
 CHƯA HỖ TRỢ
 Video quay dọc bằng điện thoại có cờ xoay hình. App sẽ báo khi mở file.

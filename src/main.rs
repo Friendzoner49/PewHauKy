@@ -1,7 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[macro_use]
 mod lang; mod lang_table;
-mod app; mod audio; mod bomay; mod chat; mod chatview; mod compose; mod dialogs; mod encoder; mod export; mod ff; mod gl; mod keys; mod nhatky; mod player; mod project; mod queue; mod taskbar; mod theme; mod thumbs; mod tt; mod update; mod util; mod view; mod wave;
+mod app; mod audio; mod bomay; mod chat; mod chatview; mod compose; mod dialogs; mod encoder; mod export; mod ff; mod gl; mod keys; mod nhatky; mod noi; mod player; mod project; mod queue; mod taskbar; mod theme; mod thumbs; mod tt; mod update; mod util; mod view; mod wave;
 
 fn main() {
     ff::quiet();

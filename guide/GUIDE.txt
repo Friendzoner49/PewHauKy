@@ -61,6 +61,10 @@ TIMELINE & TITLE
 This tab needs a separate engine installed on your PC. Pick its folder once (the one with cong-app.json).
 Paste a YouTube link or drop a .srt or .vtt file on the window, press Make timeline, check the result, then press Approve and Copy both.
 Your edits are saved when you stop typing. Videos that wait for subtitles or for Claude are tried again every 30 minutes.
+With the PewPew Tracker app (0.3.0 or newer, connected to YouTube) on the same PC, two steps need no copying:
+- Tracker downloads the automatic subtitles of videos on your channel, private ones too, and the timeline is made from them.
+- After Approve, press Send to Tracker. Tracker shows the old and new title and description, and YouTube changes only when you confirm there.
+The YouTube login stays in Tracker. PewHauKy never holds it.
 
 NOT SUPPORTED YET
 Phone videos with a rotation flag. The app says so when you open one.
