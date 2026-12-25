@@ -1,6 +1,6 @@
 //! Máy chủ HTTP nội bộ (chỉ 127.0.0.1) phục vụ giao diện và các lệnh.
 
-use crate::{config, disk, link, publish, store, ui, update, web, youtube, ytdl};
+use crate::{auto, config, disk, link, publish, store, ui, update, web, youtube, ytdl};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::net::SocketAddr;
@@ -154,6 +154,9 @@ fn handle(mut req: Request) {
         "/api/yt/client" => youtube::set_client(&b),
         "/api/yt/connect" => youtube::connect(*PORT.get().unwrap_or(&0)),
         "/api/yt/sync" => youtube::sync(),
+        "/api/auto/queue" => auto::set_queue(&b),
+        "/api/auto/status" => Ok(auto::status()),
+        "/api/attention" => { ui::attention(); Ok(serde_json::json!({"ok": true})) }
         "/api/yt/disconnect" => youtube::disconnect(),
         "/api/pub/list" => Ok(publish::list()),
         "/api/pub/preview" => publish::preview(&b),

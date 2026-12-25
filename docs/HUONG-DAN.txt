@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.2.33 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.3.1 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -533,3 +533,27 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Lần đầu nên thử với một video riêng tư.
    - Mã đăng nhập Google giờ được Windows mã hoá trên máy bạn.
    - Trang web không đổi, không cần tải lên lại.
+
+36. BẢN 0.3.1: MỨC CHẮC KHI GHÉP CLIP, TỰ TẢI STREAM CŨ QUA CHATOVERLAY
+   Ghép clip:
+   - App đọc thời lượng các clip trên kênh của bạn từ YouTube (đã nối), để quy tắc "clip dài bằng buổi live,
+     lệch tối đa 2 giây" dùng được với clip đăng trên kênh.
+   - Mỗi lần ghép có mức chắc. Chắc: clip ghi đúng ngày phát thật (giờ Việt Nam), hoặc dài bằng buổi live.
+     Chưa chắc: buổi live chỉ có ngày ước tính, hoặc clip ghi ngày lệch. Buổi chưa chắc vẫn tạm tính là đã có
+     clip, có nhãn "chưa chắc" và lý do; dưới mục Cần làm có link "Xem và xác nhận" liệt kê các buổi đó.
+   - Bấm "Đúng" là gắn tay (giống "Clip này của buổi này"). Bấm "Không phải" thì app không ghép clip đó vào buổi
+     đó nữa; buổi không còn clip nào thì về Cần làm. Dấu Xong, Bỏ qua và gắn tay của bạn giữ nguyên.
+   Tự tải stream cũ (cần ChatOverlay 1.3.3 trở lên trên cùng máy):
+   - Bật trong Cài đặt: "Tự tải stream cũ", chọn tối đa mấy video mỗi ngày. Giới hạn dung lượng là ô "Giới hạn
+     dung lượng (GB)" sẵn có; app chừa thêm 5 GB trống.
+   - Đầu trang có mục "Tải hôm nay": các video cần tải tiếp theo Lịch đăng, bỏ qua video đã có trong thư mục video
+     nguồn. Mỗi video ghi ngày giờ Việt Nam (dấu "?" là ước tính), kênh, thời lượng, dung lượng ước tính, nhãn
+     ngày thật hay ước tính, và link mở trên YouTube. Bấm "Bỏ" để bỏ mục sai, mục tiếp theo được đưa lên.
+   - Mỗi ngày có danh sách mới thì app báo một lần (dòng thông báo và nút app nháy trên thanh tác vụ).
+   - Không có gì được tải trước khi bạn bấm "Duyệt và tải". Khi đó app giao danh sách cho ChatOverlay; ChatOverlay
+     đang mở và rảnh thì tải lần lượt video, tiếng và chat vào thư mục video nguồn. Tiến độ hiện ngay trong mục.
+     Tải xong, app tự quét thư mục và nhận tệp. Video lỗi được thử lại một lần; vẫn lỗi thì có nút "Thử lại".
+   - Video "Cần VPN" chỉ được tải khi app thấy VPN đang bật (bấm Kiểm tra VPN); không thì để người tải hộ trên web.
+   - "Dừng tải" hoặc tắt ô trong Cài đặt: ChatOverlay dừng video đang tải, phần đã tải giữ lại để lần sau tải tiếp.
+   - Tracker vẫn chỉ đọc khi quét (yt-dlp luôn kèm --skip-download); việc tải do ChatOverlay làm, chỉ với video bạn
+     đã duyệt. Trang web không thể tự bắt đầu tải.

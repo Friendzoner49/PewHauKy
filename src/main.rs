@@ -3,6 +3,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod captions;
+mod auto;
 mod disk;
 mod link;
 mod publish;

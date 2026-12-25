@@ -80,7 +80,7 @@ Cách dựng trang: xem mục 15 trong [HUONG-DAN](docs/HUONG-DAN.txt). Mã tran
 
 ## Quyền riêng tư và an toàn
 
-- App không tải video. `yt-dlp` chỉ được gọi với `--skip-download` để đọc thông tin.
+- Tracker không tự tải video. `yt-dlp` chỉ được gọi với `--skip-download` để đọc thông tin. Khi bạn bật Tự tải stream cũ và bấm Duyệt, ChatOverlay (cùng máy) tải đúng những video đó.
 - App không xoá tệp nào. Chỗ cần dọn chỉ được liệt kê để bạn tự xoá.
 - Nối YouTube dùng OAuth của chính bạn với quyền `youtube.force-ssl` (từ 0.3.0; Google không có quyền nào nhỏ hơn cho việc tải phụ đề và sửa mô tả). App chỉ đọc thông tin video, tải phụ đề, và gửi `videos.update` với `part=snippet` khi bạn bấm. App không đăng video, không xoá, không đổi chế độ riêng tư. Kết nối cũ chỉ có quyền đọc vẫn dùng được cho lịch đăng.
 - Mã đăng nhập Google được Windows mã hoá (DPAPI), chỉ tài khoản Windows của bạn trên máy đó mở được.

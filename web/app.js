@@ -166,6 +166,7 @@ function build() {
     if (!v) continue;
     for (const k of ["pub", "pubTs", "yt"]) if (v[k] != null) c[k] = v[k];
     if (v.ts) c.ts = v.ts;
+    if (v.dur && !durSec(c.dur)) c.dur = v.dur; // 0.2.34: thời lượng đọc từ YouTube
     // tiêu đề đọc thẳng từ YouTube (đã nối) là đúng nhất; danh sách phát công khai ghi video hẹn giờ là "NA" hoặc "[Private video]"
     if (v.title && (v.yt || !c.title || PLACEHOLDER_T.test(c.title))) { c.title = v.title; c.date = titleDate(v.title) || c.date; }
   }
@@ -263,9 +264,12 @@ function build() {
       const sp = g.streams.filter((x) => spType(x.title)).length;
       return !g.streams.length ? "talk" : sp === g.streams.length ? "sp" : sp ? "any" : "talk";
     };
+    // 0.2.34: clip bạn bấm "Không phải" cho buổi nào thì không ghép lại vào buổi đó
+    const noClip = (d) => new Set(((marks["noclip:" + d] || {}).ids) || []);
     const pairs = [];
     for (const g of groups) {
-      if (g.clips.length) continue;
+      if (g.clips.length) { g.conf = "sure"; continue; }
+      const nc = noClip(g.date);
       const kind = kindOf(g);
       const approx = g.streams.some((x) => x.approx);
       const night = g.streams.length && g.streams.every((x) => x.night);
@@ -273,7 +277,7 @@ function build() {
       const durs = g.streams.map((x) => durSec(x.dur)).filter(Boolean);
       const total = durs.reduce((a, x) => a + x, 0);
       for (const c of clips) {
-        if (!c.date || used.has(c.id)) continue;
+        if (!c.date || used.has(c.id) || nc.has(c.id)) continue;
         const ct = clipType(c.title);
         if (ct === "show") continue;
         const spTalk = kind === "sp" && !ct;
@@ -293,7 +297,7 @@ function build() {
         else if (dd <= (approx ? 3 : 1)) score = 300 + dd;               // gần ngày (ngày ước tính, hoặc lệch 1 ngày)
         else continue;
         if (spTalk) score += 1000; // chỉ khi không còn buổi thường nào nhận
-        pairs.push({ g, c, dd, shifted, score, mismatch });
+        pairs.push({ g, c, dd, shifted, score, mismatch, approx, spTalk });
       }
     }
     // ngang điểm: ưu tiên buổi có ngày sau ngày ghi trên clip (live qua 0h, clip thường ghi ngày hôm trước)
@@ -308,6 +312,13 @@ function build() {
       p.g.clips = [p.c];
       if (p.c.date !== p.g.date) { p.g.nightOf = p.c.date; if (p.shifted && p.c.date > p.g.date) p.g.nextDay = true; if (!p.shifted) p.g.fuzzy = Math.abs(dayN(p.c.date) - dayN(p.g.date)); }
       if (p.score === 0 || (p.score >= 10 && p.score < 100)) p.g.durMatch = true;
+      // mức chắc: đúng ngày thật (giờ VN) hoặc dài bằng buổi live thì chắc; còn lại là đoán, cần bạn xác nhận
+      if (p.score % 1000 < 100) p.g.conf = "sure";
+      else {
+        p.g.conf = "maybe";
+        p.g.why = p.approx ? `buổi live chỉ có ngày ước tính${p.dd ? `, clip ghi ngày lệch ${p.dd} ngày` : ""}` : `clip ghi ngày ${fmtDate(p.c.date)}, lệch ${p.dd} ngày so với buổi live`;
+      }
+      if (p.spTalk) { p.g.conf = "maybe"; p.g.why = (p.g.why ? p.g.why + "; " : "") + "buổi này là IRL hoặc bán hàng mà clip là Talkshow"; }
     }
     // ngày có hai clip trở lên (ví dụ hai buổi live cùng ngày gộp làm hai clip): clip còn lại cùng ngày, hợp loại, gắn thêm
     for (const g of groups) {
@@ -953,6 +964,12 @@ function renderNeed() {
     html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video bạn để "Cần VPN": ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa kiểm tra, đang tính là không cần VPN: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
     if (ne && UI.vpnErrs) html += vpnErrHtml();
   }
+  // 0.2.34: clip app ghép chưa chắc, để bạn xác nhận (các buổi này tạm tính là đã có clip)
+  const doubt = [...M.list, ...M.afterList].filter((g) => g.state === "clip" && g.conf === "maybe" && !g.pinned);
+  if (doubt.length) {
+    html += `<div class="small muted note-after">${doubt.length} buổi đang tạm tính là đã có clip nhưng app chưa chắc. <a data-act="doubts">${UI.doubts ? "Ẩn" : "Xem và xác nhận"}</a></div>`;
+    if (UI.doubts) html += `<div class="ytbox doubts">${doubt.slice(0, 40).map((g) => { const c = g.clips[0]; return `<div class="small near">Buổi <b>${fmtDate(g.date)}${g.approx ? "?" : ""}</b> (${esc(shortT(gTitle(g), 50))}) ← clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}: ${esc(g.why || "")} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Đúng</a> · <a data-act="noClip" data-d="${g.date}" data-id="${c.id}">Không phải</a> · ${liveAround(g.date, c)}</div>`; }).join("")}</div>`;
+  }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
   html += sbox("need", L, (x) => dragRow(dlTag(x.kind === "non" ? spRow(x.it) : rowHtml(x.g, true).replace('class="q', 'class="q talk'), x.kind === "non" ? x.it.key : x.g.date)));
   el.innerHTML = html;
@@ -1078,6 +1095,7 @@ function rowHtml(g, chip) {
   else if (st === "done") status = `<span class="chip ok">Đã xong</span> <a class="small" data-act="mark" data-d="${g.date}" data-s="">Hoàn tác</a>`;
   else if (st === "skip") status = `<span class="chip nt" title="Bạn bấm Bỏ qua vì buổi này không có talkshow: tính là xong">live-no-talkshow</span> <a class="small" data-act="mark" data-d="${g.date}" data-s="">Hoàn tác</a>`;
   else status = `<button class="small" data-act="mark" data-d="${g.date}" data-s="done">Xong</button><button class="small" data-act="mark" data-d="${g.date}" data-s="skip" title="Không có đoạn talkshow: tính là xong">Bỏ qua</button>`;
+  if (st === "clip" && g.conf === "maybe" && !g.pinned) status += ` <span class="chip warn" title="${esc(g.why || "")}">chưa chắc</span> <a class="small" data-act="pinClip" data-d="${g.date}" data-id="${g.clips[0].id}" title="Clip này đúng là của buổi này">Đúng</a> <a class="small" data-act="noClip" data-d="${g.date}" data-id="${g.clips[0].id}" title="Clip này không phải của buổi này: buổi về Cần làm nếu không có clip nào khác">Không phải</a>`;
   if (st === "clip" && g.pinned) status += ` <a class="small" data-act="mark" data-d="${g.date}" data-s="" title="Bạn đã gắn clip này cho buổi này; bỏ gắn thì app tự ghép lại">Bỏ gắn tay</a>`;
   // buổi chưa có clip: clip gần đó (±3 ngày) đang tính cho buổi nào, để bạn thấy và đổi nếu app ghép sai
   const near = st === "todo" && g.near && g.near.length ? g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""} ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a> · ${liveAround(g.date, c)}</div>`).join("") : "";
@@ -1088,6 +1106,122 @@ function rowHtml(g, chip) {
     <div class="qx">${files}${status}${st === "todo" && !g.isAnchor && !g.after ? `<a class="setanchor small" data-act="setAnchorDate" data-d="${g.date}" title="Bắt đầu hàng đợi từ ngày này">Đặt làm mốc</a>` : ""}</div>
     ${near ? `<div class="qn">${near}</div>` : ""}
   </div>`;
+}
+
+// ---------- 0.2.34: tự tải stream cũ qua ChatOverlay ----------
+// Mỗi ngày app gợi ý vài video cần tải tiếp theo Lịch đăng (bỏ video đã có trên máy), trong giới hạn dung lượng.
+// Bạn xem, bỏ video sai, rồi bấm Duyệt: app ghi danh sách cho ChatOverlay trên cùng máy, ChatOverlay tải video,
+// tiếng và chat vào thư mục video nguồn. Không có gì được tải trước khi bạn bấm Duyệt.
+const AUTO = { st: null, timer: 0, done: "" };
+const autoOn = () => !!settings().autoDl;
+function autoCfg() { const s = settings(); return { count: Math.max(1, Math.min(10, +s.autoCount || 3)) }; }
+function vpnIsOn() { const a = (ST.access || {})[settings().vpnRefId]; return !!(a && a.s === "ok" && Date.now() / 1000 - a.at < 3 * 3600); }
+function onDiskIds() {
+  const ids = new Set();
+  for (const f of (SCAN.src && SCAN.src.files) || []) { const m = /\[([A-Za-z0-9_-]{11})\]/.exec(f.name); if (m) ids.add(m[1]); }
+  return ids;
+}
+// video của một mục cần tải: bản chính (không lấy bản dự phòng), kèm ngày thật hay ước tính, kênh, thời lượng
+function autoVideos(g) {
+  const gbh = M.cfg.gbPerHour || 2, out = [];
+  for (const l of webLinks(g)) {
+    if (l.alt || !(g.streams.length || g.md.length)) continue;
+    const s = (ST.streams || {})[l.id] || {};
+    const md = g.md.find((e) => e.links.some((x) => x.id === l.id));
+    const d = s.src ? dateOf(s) : md ? md.date : g.date;
+    const approx = s.src ? isApprox(s) : !!(md && md.approx);
+    out.push({ id: l.id, label: l.label, min: l.min, gb: Math.round((l.min / 60) * gbh * 10) / 10, date: d, approx, ch: s.src ? (/pewpewgame/i.test(s.src) ? "PewPew Game" : "PewPew") : "kênh khác", need: vpnOf(l.id) === "need" });
+  }
+  return out;
+}
+function autoList() {
+  if (!autoOn() || !M.cal) return { rows: [], left: 0 };
+  const st = AUTO.st || {}, S = st.status || {}, queued = new Set((st.items || []).map((i) => i.id));
+  const skip = new Set(settings().autoSkip || []), disk = onDiskIds(), u = usage(), vpn = vpnIsOn();
+  let left = u.scanned ? u.left - 5e9 : Infinity; // chừa 5 GB
+  const rows = [];
+  for (const r of planRows(300)) {
+    if (rows.length >= autoCfg().count) break;
+    if (skip.has(r.key)) continue;
+    const vids = autoVideos(r.g).filter((v) => !disk.has(v.id) && (S[v.id] || {}).state !== "done");
+    if (!vids.length) continue;
+    const isQ = vids.some((v) => queued.has(v.id));
+    const take = vids.filter((v) => !v.need || vpn);
+    const gb = take.reduce((a, v) => a + v.gb, 0);
+    if (!isQ && gb * 1e9 > left) { rows.push({ ...r, vids, gb, noRoom: true }); break; }
+    if (!isQ) left -= gb * 1e9;
+    rows.push({ ...r, vids, gb, queued: isQ });
+  }
+  return { rows, left, vpn };
+}
+const AUTO_ST = { queued: "chờ tải", running: "đang tải", done: "đã tải xong", retry: "lỗi, chờ thử lại", failed: "lỗi, đã thử 2 lần" };
+function renderAuto() {
+  const el = $("#autodl");
+  if (!el) return;
+  if (!autoOn()) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+  el.classList.remove("hidden");
+  const L = autoList(), st = AUTO.st || {}, S = st.status || {}, queued = new Set((st.items || []).map((i) => i.id));
+  const fresh = L.rows.filter((r) => !r.queued && !r.noRoom && r.vids.some((v) => !v.need || L.vpn));
+  const nGB = fresh.reduce((a, r) => a + r.gb, 0);
+  let h = `<div class="qhead"><div><b>Tải hôm nay</b> <span class="muted">theo Lịch đăng, bỏ video đã có trên máy. Xem và bỏ video sai trước khi duyệt.</span></div>
+    <div class="small">${L.left !== Infinity ? `còn trống khoảng ${fmtGB(Math.max(0, L.left))} sau các video này` : ""}</div></div>`;
+  if (!settings().srcFolder) h += `<p class="small warn">Chọn thư mục video nguồn trong Cài đặt để ChatOverlay biết tải vào đâu.</p>`;
+  if (!L.rows.length) h += `<p class="small muted">Không có video nào cần tải: các mục sắp tới đã có trên máy, hoặc bạn đã bỏ.</p>`;
+  for (const r of L.rows) {
+    h += `<div class="ad-item${r.noRoom ? " noroom" : ""}"><div class="ad-h"><span class="tchip t-${r.t === "non" ? "non" : "talk"}">${esc(r.name)}</span> <b>Đăng ${weekday(r.postOn)} ${dm(r.postOn)}</b> <span class="small muted">${esc(shortT(gTitle(r.g) || (r.vids[0] && r.vids[0].label) || "", 70))}</span>
+      ${r.noRoom ? `<span class="chip warn">không đủ chỗ (~${r.gb.toFixed(1)} GB)</span>` : `<span class="small muted">~${r.gb.toFixed(1)} GB</span>`}
+      ${r.vids.some((v) => ["failed", "retry"].includes((S[v.id] || {}).state)) ? `<a class="small" data-act="autoRetry" data-k="${esc(r.key)}" title="ChatOverlay thử tải lại video lỗi của mục này">Thử lại</a>` : ""}
+      <a class="small" data-act="autoSkip" data-k="${esc(r.key)}" title="Bỏ mục này khỏi danh sách tự tải (đang tải thì dừng); mục tiếp theo được đưa lên">Bỏ</a></div>`;
+    for (const v of r.vids) {
+      const s = S[v.id] || {}, state = queued.has(v.id) ? s.state || "queued" : "";
+      h += `<div class="ad-v"><span class="ad-d">${v.date ? dm(v.date) + (v.approx ? "?" : "") + " " + weekday(v.date) : "chưa rõ ngày"}</span><span class="ad-c">${v.ch}</span><span class="ad-l">${v.min ? fmtDur(v.min * 60) : ""} · ~${v.gb} GB</span>
+        <a class="ad-t" data-act="open" data-id="${v.id}" title="${esc(v.label)}">${esc(v.label)}</a>
+        ${v.approx ? `<span class="chip ghost" title="Ngày đoán theo thứ tự trong danh sách, chưa lấy được giờ phát thật">ngày ước tính</span>` : `<span class="chip ok" title="Ngày giờ phát thật, giờ Việt Nam">ngày thật</span>`}
+        ${v.need ? `<span class="chip ${L.vpn ? "warn" : "bad"}" title="${L.vpn ? "VPN đang bật: tải được" : "Cần bật VPN; không thì để người tải hộ trên web"}">${L.vpn ? "Cần VPN, VPN đang bật" : "Cần VPN, chưa bật"}</span>` : ""}
+        ${state ? `<span class="chip ${state === "done" ? "ok" : state === "failed" || state === "retry" ? "bad" : "info"}" title="${esc(s.err || "")}">${AUTO_ST[state] || state}${state === "running" && s.pct != null ? ` ${Math.round(s.pct)}%` : ""}</span>` : ""}</div>`;
+    }
+    h += `</div>`;
+  }
+  const skipped = (settings().autoSkip || []).length;
+  h += `<div class="row" style="margin-top:8px">${fresh.length ? `<button class="primary" data-act="autoGo">Duyệt và tải ${fresh.length} mục (~${nGB.toFixed(1)} GB)</button>` : ""}${st.enabled && (st.items || []).length ? `<button data-act="autoStop" title="ChatOverlay dừng video đang tải, phần đã tải giữ lại để lần sau tải tiếp">Dừng tải</button>` : ""}
+    ${skipped ? `<a class="small" data-act="autoUnskip">Hiện lại ${skipped} mục đã bỏ</a>` : ""}</div>`;
+  if (st.enabled && (st.items || []).length && !st.coOpen) h += `<p class="small warn">Mở ChatOverlay (bản 1.3.3 trở lên) để bắt đầu tải. ChatOverlay tải khi cửa sổ đang mở và không bận việc khác.</p>`;
+  if (L.rows.some((r) => r.vids.some((v) => v.need)) && !L.vpn) h += `<p class="small muted">Video cần VPN chỉ được tải khi app thấy VPN đang bật (bấm Kiểm tra VPN ở thanh trên). Không thì để người tải hộ trên web.</p>`;
+  el.innerHTML = h;
+  // báo mỗi ngày một lần khi có danh sách mới chưa duyệt
+  const today = vnDate(Math.floor(Date.now() / 1000));
+  if (fresh.length && localStorage.getItem("ppt-autonotify") !== today) {
+    localStorage.setItem("ppt-autonotify", today);
+    toast(`Danh sách tải hôm nay đã sẵn sàng: ${fresh.length} mục. Xem ở đầu trang rồi bấm Duyệt.`, 8000);
+    api("/api/attention", {}).catch(() => {});
+  }
+}
+async function autoGo() {
+  const L = autoList(), st = AUTO.st || {}, S = st.status || {};
+  // giữ các video đã duyệt mà chưa xong, thêm video mới duyệt (video cần VPN chỉ khi VPN đang bật)
+  const keep = (st.items || []).filter((i) => (S[i.id] || {}).state !== "done");
+  const add = [];
+  for (const r of L.rows) if (!r.noRoom) for (const v of r.vids) if ((!v.need || L.vpn) && !keep.some((k) => k.id === v.id) && !add.some((a) => a.id === v.id)) add.push({ id: v.id, title: v.label });
+  try { AUTO.st = await api("/api/auto/queue", { enabled: true, items: [...keep.map((i) => ({ id: i.id, title: i.title })), ...add] }); }
+  catch (e) { toast(e.message, 6000); return; }
+  renderAuto();
+  toast(`Đã duyệt ${add.length} video. ChatOverlay tải lần lượt khi cửa sổ đang mở.`, 6000);
+}
+async function autoPoll() {
+  clearTimeout(AUTO.timer);
+  if (!autoOn()) return;
+  try {
+    const st = await api("/api/auto/status", {});
+    const sig = JSON.stringify(st);
+    if (sig !== AUTO.sig) {
+      AUTO.sig = sig; AUTO.st = st;
+      // video vừa tải xong: quét thư mục để app nhận tệp mới
+      const doneN = Object.values(st.status || {}).filter((x) => x && x.state === "done").length;
+      if (String(doneN) !== AUTO.done) { if (AUTO.done !== "") scan(true); AUTO.done = String(doneN); }
+      renderAuto();
+    }
+  } catch {}
+  AUTO.timer = setTimeout(autoPoll, (AUTO.st && AUTO.st.enabled && (AUTO.st.items || []).length) ? 5000 : 60000);
 }
 
 // ---------- kiểm tra VPN ----------
@@ -1129,6 +1263,8 @@ function renderSettings() {
     <label>Thư mục video nguồn</label><div class="row"><input id="s-src" value="${esc(c.srcFolder)}" placeholder="nơi để stream đã tải"><button data-act="pickInput" data-k="s-src">Chọn…</button></div>
     <label>Thư mục thành phẩm</label><div class="row"><input id="s-out" value="${esc(c.outFolder)}" placeholder="nơi để clip đã dựng"><button data-act="pickInput" data-k="s-out">Chọn…</button></div>
     <label>Giới hạn dung lượng (GB)</label><input id="s-budget" type="number" min="1" value="${c.budgetGB}" style="width:110px">
+    <label>Tự tải stream cũ</label><div><label class="small"><input type="checkbox" id="s-autodl"${settings().autoDl ? " checked" : ""}> Mỗi ngày gợi ý video cần tải theo Lịch đăng; bạn duyệt rồi ChatOverlay mới tải</label>
+      <div class="row small" style="margin-top:4px">Tối đa <input id="s-autocount" type="number" min="1" max="10" value="${autoCfg().count}" style="width:60px"> video mỗi ngày, trong giới hạn dung lượng ở trên</div></div>
     <label>GB cho mỗi giờ video</label><div class="row"><input id="s-gbh" type="number" min="0" step="0.1" value="${c.gbPerHour}" style="width:110px"><span class="small muted">để ước tính chỗ cần cho stream sắp tải</span></div>
     <label>Video mốc</label><div class="row"><input id="s-anchor" value="${esc(watch(c.anchorId))}"><span class="small muted">hàng đợi bắt đầu từ video này, lùi về trước</span></div>
     <label>Video kiểm tra VPN</label><div class="row"><input id="s-vpn" value="${esc(watch(c.vpnRefId))}"><span class="small muted">một video bị chặn ngoài Việt Nam; tải được video này nghĩa là VPN đang chạy</span></div>
@@ -1155,7 +1291,7 @@ function renderSettings() {
     <div>File dữ liệu: ${ST.importInfo ? `đã nhập ${ago(ST.importInfo.at)} (${ST.importInfo.streams} stream, ${ST.importInfo.episodes} tập từ kênh khác)` : "chưa nhập"}</div><button data-act="import">Nhập file dữ liệu…</button>
     <div>Stream có ngày ước tính: ${approxIds().length}</div><button data-act="refExact" ${approxIds().length ? "" : "disabled"}>Lấy giờ chính xác cho ${approxIds().length} stream ${(ST.youtube || {}).connected ? "(qua YouTube đã nối)" : "(cần bật VPN)"}</button>
   </div>
-  <p class="small muted">App chỉ đọc tiêu đề, ngày, thời lượng bằng yt-dlp (luôn kèm --skip-download). App không tải video và không xoá tệp. Ngày tính theo giờ Việt Nam. Dữ liệu lưu ở ${esc(ST.dataDir || "")}.</p>`;
+  <p class="small muted">App đọc tiêu đề, ngày, thời lượng bằng yt-dlp (luôn kèm --skip-download) và không xoá tệp. Video chỉ được tải khi bạn bật Tự tải stream cũ và bấm Duyệt: ChatOverlay tải đúng những video đó vào thư mục video nguồn. Ngày tính theo giờ Việt Nam. Dữ liệu lưu ở ${esc(ST.dataDir || "")}.</p>`;
 }
 
 // Lưu hộp Cài đặt (nút Lưu, hoặc bấm ra ngoài hộp: 0.2.23). Trả về false nếu có ô sai, hộp vẫn mở.
@@ -1761,6 +1897,7 @@ function render() {
   for (const it of M.sp.items) for (const c of it.clips || []) if (!M.clipKey.has(c.id)) M.clipKey.set(c.id, it.key);
   renderUsage();
   renderNext();
+  renderAuto();
   renderVpn();
   renderCal();
   renderNeed();
@@ -1889,6 +2026,28 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "moreRows") { UI.limit += 60; renderQueue(); }
   else if (a === "vpnCheck") vpnCheck();
+  else if (a === "autoGo") autoGo();
+  else if (a === "autoStop") { try { AUTO.st = await api("/api/auto/queue", { enabled: false, items: [] }); } catch {} renderAuto(); toast("Đã dừng: ChatOverlay dừng video đang tải, phần đã tải giữ lại.", 5000); }
+  else if (a === "autoSkip" || a === "autoRetry") {
+    const k = el.dataset.k, r = autoList().rows.find((x) => x.key === k), ids = new Set(r ? r.vids.map((v) => v.id) : []);
+    const st = AUTO.st || {};
+    if (a === "autoSkip") await saveSettings({ autoSkip: [...new Set([...(settings().autoSkip || []), k])].slice(-200) });
+    // đã duyệt: bỏ khỏi danh sách của ChatOverlay (đang tải thì dừng), hoặc đánh dấu thử lại
+    if (st.enabled && (st.items || []).some((i) => ids.has(i.id))) {
+      const now = Math.floor(Date.now() / 1000);
+      const items = (st.items || []).filter((i) => a === "autoRetry" || !ids.has(i.id)).map((i) => ({ id: i.id, title: i.title, ...(a === "autoRetry" && ids.has(i.id) ? { retry: now } : i.retry ? { retry: i.retry } : {}) }));
+      try { AUTO.st = await api("/api/auto/queue", { enabled: true, items }); } catch (e) { toast(e.message, 5000); }
+    }
+    renderAuto();
+  }
+  else if (a === "autoUnskip") { await saveSettings({ autoSkip: [] }); renderAuto(); }
+  else if (a === "doubts") { UI.doubts = !UI.doubts; renderNeed(); }
+  else if (a === "noClip") {
+    const k = "noclip:" + el.dataset.d, prev = ((ST.marks || {})[k] || {}).ids || [];
+    await saveMark(k, "no", { ids: [...new Set([...prev, el.dataset.id])].slice(-20) });
+    render();
+    toast(`Đã ghi: clip đó không phải của buổi ${fmtDate(el.dataset.d)}. App ghép lại; không có clip nào khác thì buổi về Cần làm.`, 6000);
+  }
   else if (a === "nearLive") {
     UI.nearOpen = UI.nearOpen || new Set();
     const k = el.dataset.k;
@@ -2012,6 +2171,19 @@ document.addEventListener("click", async (ev) => {
 document.addEventListener("toggle", (ev) => { if (ev.target.classList && ev.target.classList.contains("sp-done")) UI.spDoneOpen = ev.target.open; }, true);
 
 document.addEventListener("change", (ev) => { if (ev.target.id === "s-theme") { localStorage.setItem("ppt-theme", ev.target.value); applyTheme(); } });
+// 0.2.34: ô tự tải lưu ngay
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id === "s-autodl") {
+    await saveSettings({ autoDl: ev.target.checked });
+    if (!ev.target.checked) { try { AUTO.st = await api("/api/auto/queue", { enabled: false, items: [] }); } catch {} }
+    else autoPoll();
+    renderAuto();
+    toast(ev.target.checked ? "Đã bật tự tải: danh sách tải hiện ở đầu trang, bạn duyệt rồi mới tải." : "Đã tắt tự tải: ChatOverlay dừng video đang tải, phần đã tải giữ lại.", 5000);
+  } else if (ev.target.id === "s-autocount") {
+    await saveSettings({ autoCount: Math.max(1, Math.min(10, +ev.target.value || 3)) });
+    renderAuto();
+  }
+});
 // ô tự cập nhật lưu ngay, không cần bấm Lưu
 document.addEventListener("change", async (ev) => {
   if (ev.target.id !== "s-autoupd") return;
@@ -2089,6 +2261,7 @@ window.addEventListener("focus", () => {
     if ((ST.youtube || {}).syncing) ytWait(120, (y) => !y.syncing);
     setTimeout(() => webSync(), 1500);
     pubPoll(); setInterval(pubPoll, 2000);
+    setTimeout(autoPoll, 2000); // 0.2.34: tiến độ tự tải
     // 0.2.23: kiểm tra bản mới trên GitHub (mỗi ngày tối đa một lần, app tự nhớ lần kiểm tra trước)
     setTimeout(async () => { await updCheck(false, true); if ((UPD.st || {}).state && UPD.st.state !== "idle" && UPD.st.state !== "error") updPoll(); else updAuto(); }, 4000);
     // Gần thời gian thực: khi app đang chạy, kéo thay đổi từ web và đẩy lịch nếu lịch đổi, nhịp theo webGap()

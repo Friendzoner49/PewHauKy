@@ -215,3 +215,12 @@ a.chip[data-act=vpnMark]{cursor:pointer}
 .nl-d{white-space:nowrap;min-width:5.5em}
 .nl-c,.nl-l{white-space:nowrap}
 .nl-t{flex:1 1 0;min-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 0.2.34: tải hôm nay */
+#autodl{margin-bottom:18px}
+.ad-item{border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:6px}
+.ad-item.noroom{opacity:.65}
+.ad-h{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.ad-v{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;font-size:12.5px;margin:3px 0 0 6px}
+.ad-d{white-space:nowrap;min-width:5.5em;font-weight:600}
+.ad-c,.ad-l{white-space:nowrap;color:var(--muted)}
+.ad-t{flex:1 1 0;min-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

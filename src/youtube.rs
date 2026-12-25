@@ -574,13 +574,17 @@ fn sync_inner(v: &mut Value) -> Result<(), String> {
     // chi tiết: tiêu đề, trạng thái, ngày đăng hoặc ngày hẹn
     let mut vids: Vec<Value> = Vec::new();
     for chunk in ids.chunks(50) {
-        let p = http("GET", &format!("{api}/videos?part=snippet,status&maxResults=50&id={}", chunk.join(",")), None, Some(&tok))?;
+        let p = http("GET", &format!("{api}/videos?part=snippet,status,contentDetails&maxResults=50&id={}", chunk.join(",")), None, Some(&tok))?;
         for it in p["items"].as_array().into_iter().flatten() {
             let id = it["id"].as_str().unwrap_or("");
             let privacy = it["status"]["privacyStatus"].as_str().unwrap_or("");
             let publish_at = it["status"]["publishAt"].as_str().and_then(parse_time);
             let published = it["snippet"]["publishedAt"].as_str().and_then(parse_time);
             let mut o = json!({"id": id, "title": it["snippet"]["title"].as_str().unwrap_or("").chars().take(300).collect::<String>(), "yt": privacy});
+            // 0.2.34: thời lượng clip, để quy tắc "dài bằng buổi live, lệch tối đa 2 giây" dùng được
+            if let Some(d) = it["contentDetails"]["duration"].as_str().and_then(iso_dur).filter(|d| *d > 0) {
+                o["dur"] = json!(d);
+            }
             if let (Some(t), true) = (publish_at, privacy == "private") {
                 o["pub"] = json!(vn_date(t)); // đã hẹn giờ
                 o["pubTs"] = json!(t);
@@ -604,9 +608,9 @@ fn sync_inner(v: &mut Value) -> Result<(), String> {
             let id = o["id"].as_str().unwrap_or("").to_string();
             drop_marks.push(format!("pub:{id}"));
             if let Some(cur) = arr.iter_mut().find(|x| x["id"].as_str() == Some(&id)) {
-                for k in ["title", "yt", "pub", "pubTs", "ts"] {
+                for k in ["title", "yt", "pub", "pubTs", "ts", "dur"] {
                     if o[k].is_null() {
-                        if k != "title" {
+                        if k != "title" && k != "dur" {
                             cur.as_object_mut().map(|m| m.remove(k));
                         }
                     } else {

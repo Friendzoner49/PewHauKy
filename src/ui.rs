@@ -50,6 +50,31 @@ mod win {
         }
     }
 
+    /// Nháy nút app trên thanh tác vụ để báo có việc (danh sách tải hôm nay), đến khi bạn mở cửa sổ.
+    pub fn attention() {
+        #[repr(C)]
+        struct FlashInfo {
+            size: u32,
+            hwnd: isize,
+            flags: u32,
+            count: u32,
+            timeout: u32,
+        }
+        #[link(name = "user32")]
+        extern "system" {
+            fn FlashWindowEx(p: *const FlashInfo) -> i32;
+        }
+        let hwnd = HWND.load(Ordering::SeqCst);
+        if hwnd == 0 {
+            return;
+        }
+        // FLASHW_TRAY (2) | FLASHW_TIMERNOFG (12): nháy nút trên thanh tác vụ đến khi cửa sổ được chọn
+        let fi = FlashInfo { size: std::mem::size_of::<FlashInfo>() as u32, hwnd, flags: 2 | 12, count: 0, timeout: 0 };
+        unsafe {
+            FlashWindowEx(&fi);
+        }
+    }
+
     pub fn pick(kind: &str) -> Result<String, String> {
         let _g = DIALOG_LOCK.try_lock().map_err(|_| "Hộp thoại đang mở.".to_string())?;
         let mut d = rfd::FileDialog::new();
@@ -169,6 +194,7 @@ mod win {
 #[cfg(not(windows))]
 mod other {
     pub const DIALOGS: bool = false;
+    pub fn attention() {}
     pub fn pick(_kind: &str) -> Result<String, String> {
         Err("Hộp thoại chỉ có trên Windows. Gõ đường dẫn vào ô.".into())
     }
