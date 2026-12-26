@@ -395,7 +395,7 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      thật. Phần đếm ở đầu mục ghi số ngày live-no-talkshow. Ở mục Sau mốc đến nay, bấm "Hiện tất cả" để
      thấy cả những ngày này.
    Tự cập nhật
-   - Mỗi ngày một lần khi mở, app xem trên GitHub (github.com/Friendzoner49/youtube-chat-overlay, các bản "tracker-v…") có bản mới
+   - Mỗi ngày một lần khi mở, app xem trên GitHub (github.com/Friendzoner49/PewHauKy, các bản "tracker-v…"; trước 0.3.2 là repo youtube-chat-overlay) có bản mới
      không. Có thì góc trên hiện nút "Có bản mới". Vào Cài đặt, mục "Phiên bản", bấm "Cập nhật lên …".
    - App tải gói, đối chiếu mã SHA-256, thay tệp của app (tệp cũ đổi thành .old rồi tự xoá lần mở sau)
      và tự mở lại. Dữ liệu, lịch, kết nối YouTube và trang web giữ nguyên.
@@ -584,3 +584,5 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      mới vẽ. App cũng vẽ danh sách nhanh hơn khoảng 2,5 lần.
    - Cài đặt > Dữ liệu từ YouTube > "Khôi phục dữ liệu…": chọn một tệp data.json để thay toàn bộ dữ liệu. App sao
      lưu dữ liệu đang có thành tệp data-truoc-khoi-phuc-<số>.json trong thư mục dữ liệu trước khi thay.
+   - Tracker chuyển sang repo PewHauKy (nhánh pewpew-tracker): github.com/Friendzoner49/PewHauKy. Từ bản này app
+     tìm bản mới ở đó. Dữ liệu và cài đặt của bạn không đổi.

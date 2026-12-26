@@ -1,6 +1,6 @@
 //! Cập nhật bản mới (0.2.23). Xem bản phát hành mới nhất của PewPew Tracker trên GitHub
-//! (repo chung Friendzoner49/youtube-chat-overlay, thẻ dạng tracker-v0.2.23; bản phát hành của ChatOverlay
-//! có thẻ dạng v1.3.1 nên bị bỏ qua), hỏi bạn trước khi cài. Khi bạn đồng ý: tải gói .zip, đối chiếu mã SHA-256
+//! (repo chung Friendzoner49/PewHauKy từ 0.3.2, thẻ dạng tracker-v0.3.2; bản phát hành của PewHauKy
+//! có thẻ dạng v0.6.0 nên bị bỏ qua. Trước 0.3.2 app tìm ở repo youtube-chat-overlay), hỏi bạn trước khi cài. Khi bạn đồng ý: tải gói .zip, đối chiếu mã SHA-256
 //! mà GitHub ghi cho gói đó, giải nén vào thư mục tạm, thay tệp của app (tệp cũ đổi tên thành .old để trả lại
 //! nếu có lỗi), rồi mở lại app. Dữ liệu của bạn nằm ở %LOCALAPPDATA%\PewPewTracker nên không bị đụng tới.
 //! Gọi mạng bằng curl có sẵn trong Windows 10/11.
@@ -14,7 +14,7 @@ use std::process::Stdio;
 use std::sync::Mutex;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const REPO: &str = "Friendzoner49/youtube-chat-overlay";
+const REPO: &str = "Friendzoner49/PewHauKy";
 /// Thẻ bản phát hành của Tracker trong repo chung. Repo này còn có bản phát hành của ChatOverlay (thẻ v…).
 const TAG_PREFIX: &str = "tracker-v";
 const ASSET_SUFFIX: &str = "windows-x64.zip";

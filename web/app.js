@@ -1694,7 +1694,7 @@ function webSettings() {
 
 
 // ---------- cập nhật bản mới (0.2.23) ----------
-// App xem trang Releases trên GitHub (repo chung Friendzoner49/youtube-chat-overlay, thẻ tracker-v…), mỗi ngày tối đa một lần khi mở app, hoặc khi bạn bấm
+// App xem trang Releases trên GitHub (repo chung Friendzoner49/PewHauKy từ 0.3.2, thẻ tracker-v…), mỗi ngày tối đa một lần khi mở app, hoặc khi bạn bấm
 // Kiểm tra bản mới. Có bản mới thì hỏi bạn trước; đồng ý thì app tải gói, đối chiếu mã SHA-256 GitHub ghi cho gói đó,
 // thay tệp của app (dữ liệu của bạn ở thư mục khác, không đụng tới) rồi tự mở lại. Có lỗi thì giữ nguyên bản cũ.
 const UPD = { st: null, timer: 0 };

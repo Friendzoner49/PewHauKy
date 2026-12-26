@@ -3,7 +3,7 @@
 ![Nền tảng](https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Windows%2010%20%7C%2011-0078d4)
 ![Viết bằng Rust](https://img.shields.io/badge/vi%E1%BA%BFt%20b%E1%BA%B1ng-Rust-dea584)
 
-<sub>Nhánh `pewpew-tracker` của repo [youtube-chat-overlay](https://github.com/Friendzoner49/youtube-chat-overlay). Nhánh chính `master` là app [ChatOverlay](https://github.com/Friendzoner49/youtube-chat-overlay/blob/master/README.vi.md); trang đầu repo có bảng chọn tải app nào.</sub>
+<sub>Nhánh `pewpew-tracker` của repo [PewHauKy](https://github.com/Friendzoner49/PewHauKy). Nhánh chính `main` là app PewHauKy (làm timeline, tiêu đề); hai app trao đổi với nhau trên cùng máy.</sub>
 
 App Windows nhỏ gọn giúp theo dõi tiến độ cắt lại các buổi livestream talkshow của PewPew: buổi nào đã có clip, buổi nào còn thiếu, hôm nào đăng gì, và người tải hộ cần lấy video nào.
 
@@ -41,7 +41,7 @@ App không tải video và không xoá tệp. Trên YouTube, app chỉ thay tiê
 
 ## Tải về và chạy
 
-1. Tải [**PewPewTracker-windows-x64.zip**](https://github.com/Friendzoner49/youtube-chat-overlay/releases/download/tracker-latest/PewPewTracker-windows-x64.zip) (bản mới nhất). Các bản cũ ở [đây](https://github.com/Friendzoner49/youtube-chat-overlay/releases?q=tracker&expanded=true).
+1. Tải [**PewPewTracker-windows-x64.zip**](https://github.com/Friendzoner49/PewHauKy/releases/download/tracker-latest/PewPewTracker-windows-x64.zip) (bản mới nhất). Các bản cũ ở [đây](https://github.com/Friendzoner49/PewHauKy/releases?q=tracker&expanded=true).
 2. Giải nén cả thư mục, mở `PewPewTracker.exe`. Không cần cài đặt.
 3. Giữ `WebView2Loader.dll` và thư mục `yt-dlp` nằm cạnh `PewPewTracker.exe`.
 4. Lần đầu Windows có thể hiện "Windows protected your PC" vì exe chưa ký số: bấm **More info** rồi **Run anyway**.
@@ -73,7 +73,7 @@ Phần này tuỳ chọn và miễn phí. App đẩy lịch lên một trang Clo
 
 - Ai có link xem đều xem được lịch và mục Cần làm.
 - Người có **link người tải** đánh dấu được Đã tải, Bỏ qua, Đã làm ở thẻ **Cần tải**, và thấy nút **Mở Google Drive để tải lên**. Link Drive đặt trong Cài đặt của app, không nằm trong lịch công khai.
-- Mỗi video ở thẻ Cần tải có nút **Mở trong ChatOverlay**: [ChatOverlay](https://github.com/Friendzoner49/youtube-chat-overlay) (bản 1.3.1 trở lên) mở ra với link dán sẵn ở tab Tải video, người tải chỉ cần bấm Tải video.
+- Mỗi video ở thẻ Cần tải có nút **Mở trong ChatOverlay**: [ChatOverlay](https://github.com/Friendzoner49/youtube-chat-overlay) (bản 1.3.1 trở lên, app riêng) mở ra với link dán sẵn ở tab Tải video, người tải chỉ cần bấm Tải video.
 - Thay đổi làm trên web được app trên máy kéo về và ghi lại.
 
 Cách dựng trang: xem mục 15 trong [HUONG-DAN](docs/HUONG-DAN.txt). Mã trang nằm ở [web/worker.js](web/worker.js): một tệp `_worker.js` cùng một KV namespace tên `LICH`.
@@ -92,10 +92,10 @@ Cách dựng trang: xem mục 15 trong [HUONG-DAN](docs/HUONG-DAN.txt). Mã tran
 
 Cần [Rust](https://www.rust-lang.org/tools/install) bản ổn định.
 
-Chỉ lấy nhánh Tracker, không kèm mã ChatOverlay:
+Chỉ lấy nhánh Tracker, không kèm mã PewHauKy:
 
 ```
-git clone -b pewpew-tracker --single-branch https://github.com/Friendzoner49/youtube-chat-overlay pewpew-tracker
+git clone -b pewpew-tracker --single-branch https://github.com/Friendzoner49/PewHauKy pewpew-tracker
 cd pewpew-tracker
 ```
 
@@ -140,7 +140,7 @@ assets/         biểu tượng app
 
 ## Ghi chú phiên bản
 
-Xem [các bản phát hành của PewPew Tracker](https://github.com/Friendzoner49/youtube-chat-overlay/releases?q=tracker&expanded=true). Thay đổi của từng bản cũng được ghi ở các mục cuối của [HUONG-DAN](docs/HUONG-DAN.txt).
+Xem [các bản phát hành của PewPew Tracker](https://github.com/Friendzoner49/PewHauKy/releases?q=tracker&expanded=true). Thay đổi của từng bản cũng được ghi ở các mục cuối của [HUONG-DAN](docs/HUONG-DAN.txt).
 
 ## Phần mềm bên thứ ba
 
@@ -148,4 +148,4 @@ Gói tải về có kèm yt-dlp (Unlicense) và `WebView2Loader.dll` của Micro
 
 ## Giấy phép
 
-Mã nguồn nằm trong repo này nên theo [giấy phép của repo](https://github.com/Friendzoner49/youtube-chat-overlay/blob/master/LICENSE).
+Mã nguồn của Tracker theo giấy phép MIT, xem tệp [LICENSE](LICENSE) trên nhánh này. Nhánh `main` (PewHauKy) có giấy phép riêng.
