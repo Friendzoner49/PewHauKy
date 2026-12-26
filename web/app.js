@@ -196,7 +196,7 @@ function build() {
     const d = dateOf(s);
     if (d) idToDate.set(id, d);
     if (s.src) { if (!bySrc.has(s.src)) bySrc.set(s.src, []); bySrc.get(s.src).push({ id, s, d }); total++; }
-    if (d && anchorDate && d <= anchorDate && (s.src || id === aId) && (id === aId || !(s.d && durSec(s.d) < MIN_SEC))) grp(d).streams.push({ id, title: s.t || id, dur: s.d || 0, pos: s.pos ?? 1e9, approx: isApprox(s), note: exactDate(s) || s.ik === "title" ? "" : s.inote || "" });
+    if (d && anchorDate && d <= anchorDate && (s.src || id === aId) && (id === aId || !(s.d && durSec(s.d) < MIN_SEC))) grp(d).streams.push({ id, title: s.t || id, dur: s.d || 0, pos: s.pos ?? 1e9, st: s.rts || s.ts || 0, approx: isApprox(s), note: exactDate(s) || s.ik === "title" ? "" : s.inote || "" });
   }
 
   // stream chưa có ngày, nằm sau video mốc trong danh sách của kênh → cần lấy ngày
@@ -236,7 +236,7 @@ function build() {
     const night = ts ? new Date((ts + 7 * 3600) * 1000).getUTCHours() < 6 : false;
     // ngày đọc trên YouTube là giờ quốc tế: giờ Việt Nam có thể là hôm sau
     const utcDay = s.ik === "exact" && !exactDate(s);
-    after.get(d).streams.push({ id, title: s.t || id, dur: s.d || 0, pos: s.pos ?? 1e9, approx: isApprox(s), night, utcDay,
+    after.get(d).streams.push({ id, title: s.t || id, dur: s.d || 0, pos: s.pos ?? 1e9, st: s.rts || s.ts || 0, approx: isApprox(s), night, utcDay,
       ch: /pewpewgame/i.test(s.src) ? "PewPewGame" : "PewPew", note: exactDate(s) || s.ik === "title" ? "" : (s.inote || "").replace(/^PewPew(Game)?,\s*/, "") });
   }
   // 0.2.28: ghép clip đã đăng với buổi live, xét cả cụm ngày cùng lúc. Thứ tự ưu tiên (theo lời bạn):
@@ -292,7 +292,9 @@ function build() {
         const ct = clipType(c.title);
         if (ct === "show") continue;
         const spTalk = kind === "sp" && !ct;
-        const mismatch = kind === "talk" && !!ct ? 1 : 0;
+        // 0.3.3: buổi có tiêu đề cùng loại với clip (ví dụ "Ngày 2 bán hàng" với clip Livestream bán hàng) thì không tính là lệch loại
+        const hint = ct && g.streams.some((x) => spType(x.title) === ct || (ct === "sale" && /bán hàng/i.test(x.title)) || (ct === "irl" && IRL_RE.test(x.title)));
+        const mismatch = kind === "talk" && !!ct && !hint ? 1 : 0;
         let dd = Math.abs(dayN(c.date) - dayN(g.date));
         // live sau 0h giờ VN: clip thường ghi ngày hôm trước; ngày đọc theo giờ quốc tế: có thể là hôm sau
         const shifted = (night && dayN(c.date) === dayN(g.date) - 1) || (utcDay && dayN(c.date) === dayN(g.date) + 1);
@@ -308,12 +310,15 @@ function build() {
         else if (dd <= (approx ? 3 : 1)) score = 300 + dd;               // gần ngày (ngày ước tính, hoặc lệch 1 ngày)
         else continue;
         if (spTalk) score += 1000; // chỉ khi không còn buổi thường nào nhận
-        pairs.push({ g, c, dd, shifted, score, mismatch, approx, spTalk });
+        // 0.3.3: buổi bắt đầu hôm trước, còn đang live sang ngày ghi trên clip (qua 0h giờ VN) và đủ dài cho clip
+        const mid = Date.parse(c.date + "T00:00:00+07:00") / 1000;
+        const runs = !approx && dayN(c.date) === dayN(g.date) + 1 && g.streams.some((x) => x.st && x.st < mid && x.st + durSec(x.dur) > mid && (!cd || cd <= durSec(x.dur) + 120)) ? 0 : 1;
+        pairs.push({ g, c, dd, shifted, score, mismatch, approx, spTalk, runs });
       }
     }
     // ngang điểm: ưu tiên buổi có ngày sau ngày ghi trên clip (live qua 0h, clip thường ghi ngày hôm trước)
     const after1 = (p) => (p.g.date > p.c.date ? 0 : 1);
-    pairs.sort((a, b) => a.score - b.score || a.mismatch - b.mismatch || after1(a) - after1(b) || a.dd - b.dd || (a.g.date < b.g.date ? -1 : 1));
+    pairs.sort((a, b) => a.score - b.score || a.mismatch - b.mismatch || a.runs - b.runs || after1(a) - after1(b) || a.dd - b.dd || (a.g.date < b.g.date ? -1 : 1));
     // một buổi nhận một clip; ngày có nhiều buổi live (gộp chung một nhóm) thì nhận thêm clip đúng ngày, tối đa bằng số buổi
     for (const p of pairs) {
       if (used.has(p.c.id)) continue;
@@ -328,6 +333,7 @@ function build() {
       else {
         p.g.conf = "maybe";
         p.g.why = p.approx ? `buổi live chỉ có ngày ước tính${p.dd ? `, clip ghi ngày lệch ${p.dd} ngày` : ""}` : `clip ghi ngày ${fmtDate(p.c.date)}, lệch ${p.dd} ngày so với buổi live`;
+        if (!p.runs) p.g.why += ", nhưng buổi live còn chạy qua 0h sang ngày đó";
       }
       if (p.spTalk) { p.g.conf = "maybe"; p.g.why = (p.g.why ? p.g.why + "; " : "") + "buổi này là IRL hoặc bán hàng mà clip là Talkshow"; }
       if (p.g.conf === "maybe") { const cw = capWhy(p.c.id); if (cw) p.g.why += "; " + cw; }

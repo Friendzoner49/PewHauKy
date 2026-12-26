@@ -565,7 +565,13 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Tracker vẫn chỉ đọc khi quét (yt-dlp luôn kèm --skip-download); việc tải do ChatOverlay làm, chỉ với video bạn
      đã duyệt. Trang web không thể tự bắt đầu tải.
 
-37. BẢN 0.3.2: CLIP DÀI HƠN BUỔI LIVE THÌ GHI "CHƯA CHẮC"
+37. BẢN 0.3.2: KHỚP CLIP CHÍNH XÁC HƠN
    - Clip dài hơn hẳn tổng các buổi live của ngày đó (hơn 2 phút) thì không thể cắt từ đó ra, nên lần ghép đó
      thành "chưa chắc", kèm lý do "có thể thiếu một buổi live trong dữ liệu" (buổi live đã bị xoá, chỉ dành cho
      hội viên, hoặc ở kênh khác). Trước đây những lần ghép này được tính là chắc.
+   - Clip ghi ngày hôm sau mà có buổi live bắt đầu hôm trước, còn chạy qua 0h sang ngày đó và đủ dài cho clip,
+     thì app chọn buổi đó trước buổi live bắt đầu muộn hơn một ngày. Lần ghép này vẫn là "chưa chắc", kèm lý do
+     "buổi live còn chạy qua 0h sang ngày đó", để bạn hoặc phụ đề xác nhận.
+   - Clip Livestream bán hàng được ghép vào buổi live có tiêu đề nói về bán hàng (ví dụ "Ngày 2 bán hàng") trước
+     buổi live khác cùng ngày.
+   - Nút Đúng, Không phải và clip bạn tự gắn vẫn được giữ trước mọi quy tắc trên.
