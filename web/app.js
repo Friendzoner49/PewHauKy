@@ -34,6 +34,8 @@ function toast(msg, ms = 2400) {
 const PPG_URL = "https://www.youtube.com/@PewPewGame/streams";
 const PLACEHOLDER_T = /^\s*(NA|\[(private|deleted|unlisted)[^\]]*\])\s*$/i; // tiêu đề giả của video không xem được
 const NOT_MINE = /Thầy Hữu Giang|Thăng Long/i; // video trên kênh của bạn nhưng không phải PewPew
+// 0.3.2: video ngắn (short, bản tóm tắt) không phải clip cắt từ một buổi live: không đem đi ghép
+const isShort = (c) => { const d = durSec(c.dur); return (d > 0 && d <= 180) || /^\s*\[?\s*tóm tắt|#shorts?\b/i.test(c.title || ""); };
 const MIN_SEC = 1200; // buổi live ngắn hơn 20 phút thì không tính
 const DEFAULTS = {
   budgetGB: 150, gbPerHour: 2, anchorId: "",
@@ -175,8 +177,9 @@ function build() {
     inPl.add(v.id);
     clips.push({ ...v, idx: 0, onChannel: true, date: titleDate(v.title) || v.date || null });
   }
+  for (const c of clips) if (isShort(c)) c.short = true;
   const clipByDate = new Map();
-  for (const c of clips) if (c.date) { if (!clipByDate.has(c.date)) clipByDate.set(c.date, []); clipByDate.get(c.date).push(c); }
+  for (const c of clips) if (c.date && !c.short) { if (!clipByDate.has(c.date)) clipByDate.set(c.date, []); clipByDate.get(c.date).push(c); }
 
   // video mốc
   const aId = cfg.anchorId;
@@ -248,7 +251,11 @@ function build() {
   // nhưng xếp sau buổi IRL nếu ngang điểm.
   // Mỗi clip chỉ gắn một buổi. Clip bạn tự gắn (bấm "Clip này của buổi này") được giữ trước tiên.
   {
-    const dayN = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
+    // 0.3.2: nhớ sẵn số ngày và loại clip, vì vòng ghép gọi chúng hàng trăm nghìn lần mỗi lần vẽ
+    const DN = new Map();
+    const dayN = (d) => { let v = DN.get(d); if (v === undefined) { v = Date.parse(d + "T00:00:00Z") / 86400000; DN.set(d, v); } return v; };
+    const CT = new Map();
+    const ctOf = (c) => { let v = CT.get(c.id); if (v === undefined) { v = clipType(c.title); CT.set(c.id, v); } return v; };
     const groups = [...byDate.values(), ...after.values()].filter((g) => g.streams.length || g.md.length);
     const clipById = new Map(clips.map((c) => [c.id, c]));
     const used = new Set();
@@ -265,7 +272,7 @@ function build() {
     for (const g of groups) for (const st of g.streams) byStream.set(st.id, g);
     for (const c of clips) {
       const r = capVerdict(c.id);
-      if (!r || !r.best || used.has(c.id)) continue;
+      if (!r || !r.best || used.has(c.id) || c.short) continue;
       const g = byStream.get(r.best);
       if (!g || g.clips.length || ((marks["noclip:" + g.date] || {}).ids || []).includes(c.id)) continue;
       g.clips = [c]; g.capMatch = r; used.add(c.id);
@@ -288,8 +295,10 @@ function build() {
       const durs = g.streams.map((x) => durSec(x.dur)).filter(Boolean);
       const total = durs.reduce((a, x) => a + x, 0);
       for (const c of clips) {
-        if (!c.date || used.has(c.id) || nc.has(c.id)) continue;
-        const ct = clipType(c.title);
+        if (!c.date || c.short || used.has(c.id) || nc.has(c.id)) continue;
+        const cdn = dayN(c.date), gdn = dayN(g.date);
+        if (Math.abs(cdn - gdn) > 3) continue; // xa hơn 3 ngày thì không ghép được
+        const ct = ctOf(c);
         if (ct === "show") continue;
         const spTalk = kind === "sp" && !ct;
         // 0.3.3: buổi có tiêu đề cùng loại với clip (ví dụ "Ngày 2 bán hàng" với clip Livestream bán hàng) thì không tính là lệch loại
@@ -311,8 +320,8 @@ function build() {
         else continue;
         if (spTalk) score += 1000; // chỉ khi không còn buổi thường nào nhận
         // 0.3.3: buổi bắt đầu hôm trước, còn đang live sang ngày ghi trên clip (qua 0h giờ VN) và đủ dài cho clip
-        const mid = Date.parse(c.date + "T00:00:00+07:00") / 1000;
-        const runs = !approx && dayN(c.date) === dayN(g.date) + 1 && g.streams.some((x) => x.st && x.st < mid && x.st + durSec(x.dur) > mid && (!cd || cd <= durSec(x.dur) + 120)) ? 0 : 1;
+        const mid = cdn * 86400 - 7 * 3600;
+        const runs = !approx && cdn === gdn + 1 && g.streams.some((x) => x.st && x.st < mid && x.st + durSec(x.dur) > mid && (!cd || cd <= durSec(x.dur) + 120)) ? 0 : 1;
         pairs.push({ g, c, dd, shifted, score, mismatch, approx, spTalk, runs });
       }
     }
@@ -365,7 +374,7 @@ function build() {
       const kind = kindOf(g);
       // tối đa 2 clip gần nhất trong ±2 ngày
       g.near = clips.filter((c) => {
-        if (!c.date || Math.abs(dayN(c.date) - dayN(g.date)) > 2) return false;
+        if (!c.date || c.short || Math.abs(dayN(c.date) - dayN(g.date)) > 2) return false;
         const ct = clipType(c.title);
         return ct !== "show" && !(kind === "sp" && !ct);
       }).sort((a, b) => Math.abs(dayN(a.date) - dayN(g.date)) - Math.abs(dayN(b.date) - dayN(g.date))).slice(0, 2)
@@ -990,14 +999,26 @@ function renderNeed() {
     html += `<div class="small muted note-after">Thẻ Cần tải trên web chỉ có video bạn để "Cần VPN": ${nd} mục.${unk ? ` Còn ${unk} video sắp tới chưa kiểm tra, đang tính là không cần VPN: <a data-act="vpnCheck" title="Chỉ đọc thông tin, không tải">tắt VPN rồi bấm vào đây để kiểm tra</a>, hoặc bấm ô VPN ở từng video.` : " Bấm ô VPN ở từng video để đổi."}${ne ? ` <a data-act="vpnErrs">${UI.vpnErrs ? "Ẩn" : "Xem"} ${ne} video lỗi khi kiểm tra</a>` : ""}</div>`;
     if (ne && UI.vpnErrs) html += vpnErrHtml();
   }
+  // 0.3.2: clip bạn đánh dấu Cần soát lại, để quay lại tìm buổi live đúng
+  const rvs = Object.entries(ST.marks || {}).filter(([k, v]) => k.startsWith("review:") && v).map(([k, v]) => ({ id: k.slice(7), ...v }))
+    .sort((a, b) => (a.stage || 9) - (b.stage || 9) || String(a.date || "").localeCompare(String(b.date || "")));
+  if (rvs.length) {
+    const cById = new Map(M.clips.map((c) => [c.id, c]));
+    html += `<div class="small muted note-after">${rvs.length} clip cần soát lại. <a data-act="reviews">${UI.reviews ? "Ẩn" : "Xem danh sách"}</a></div>`;
+    if (UI.reviews) html += `<div class="ytbox doubts">${rvs.slice(0, 80).map((r) => { const c = cById.get(r.id) || { id: r.id, title: r.title || r.id }; const by = [...M.list, ...M.afterList].find((g) => g.clips.some((x) => x.id === r.id));
+      return `<div class="small near">Clip <a data-act="open" data-id="${esc(r.id)}" title="${esc(c.title || "")}">${c.date ? fmtDate(c.date) : esc(shortT(c.title || r.id, 40))}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}${by ? `, đang ghép buổi ${fmtDate(by.date)}` : ", chưa gắn buổi nào"}: ${esc(r.note || "")} · <a data-act="unreview" data-id="${esc(r.id)}">Bỏ nhãn</a>${c.date ? " · " + liveAround(by ? by.date : c.date, c) : ""}</div>`; }).join("")}</div>`;
+  }
   // 0.2.34: clip app ghép chưa chắc, để bạn xác nhận (các buổi này tạm tính là đã có clip)
-  const doubt = [...M.list, ...M.afterList].filter((g) => g.state === "clip" && g.conf === "maybe" && !g.pinned);
+  const doubt = [...M.list, ...M.afterList].filter((g) => g.state === "clip" && g.conf === "maybe" && !g.pinned && !reviewOf(g.clips[0].id));
   if (doubt.length) {
     html += `<div class="small muted note-after">${doubt.length} buổi đang tạm tính là đã có clip nhưng app chưa chắc. <a data-act="doubts">${UI.doubts ? "Ẩn" : "Xem và xác nhận"}</a></div>`;
     if (UI.doubts) html += `<div class="ytbox doubts">${doubt.slice(0, 40).map((g) => { const c = g.clips[0]; return `<div class="small near">Buổi <b>${fmtDate(g.date)}${g.approx ? "?" : ""}</b> (${esc(shortT(gTitle(g), 50))}) ← clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}: ${esc(g.why || "")} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Đúng</a> · <a data-act="noClip" data-d="${g.date}" data-id="${c.id}">Không phải</a> · ${liveAround(g.date, c)}</div>`; }).join("")}</div>`;
   }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
-  html += sbox("need", L, (x) => dragRow(dlTag(x.kind === "non" ? spRow(x.it) : rowHtml(x.g, true).replace('class="q', 'class="q talk'), x.kind === "non" ? x.it.key : x.g.date)));
+  // 0.3.2: Cần làm hiện 6 mục cho gọn; bấm Xem tất cả để thấy phần còn lại (dữ liệu không đổi)
+  const NEED_N = 6, showAll = UI.needAll || UI.q;
+  html += sbox("need", showAll ? L : L.slice(0, NEED_N), (x) => dragRow(dlTag(x.kind === "non" ? spRow(x.it) : rowHtml(x.g, true).replace('class="q', 'class="q talk'), x.kind === "non" ? x.it.key : x.g.date)));
+  if (!UI.q && L.length > NEED_N) html += `<div class="small muted note-after">${UI.needAll ? `Đang hiện cả ${L.length} mục. <a data-act="needAll">Thu gọn</a>` : `Đang hiện ${NEED_N} trong ${L.length} mục. <a data-act="needAll">Xem tất cả</a>`}</div>`;
   el.innerHTML = html;
   sboxFit(el, "need");
 }
@@ -1122,6 +1143,7 @@ function rowHtml(g, chip) {
   else if (st === "skip") status = `<span class="chip nt" title="Bạn bấm Bỏ qua vì buổi này không có talkshow: tính là xong">live-no-talkshow</span> <a class="small" data-act="mark" data-d="${g.date}" data-s="">Hoàn tác</a>`;
   else status = `<button class="small" data-act="mark" data-d="${g.date}" data-s="done">Xong</button><button class="small" data-act="mark" data-d="${g.date}" data-s="skip" title="Không có đoạn talkshow: tính là xong">Bỏ qua</button>`;
   if (st === "clip" && g.conf === "maybe" && !g.pinned) status += ` <span class="chip warn" title="${esc(g.why || "")}">chưa chắc</span> <a class="small" data-act="pinClip" data-d="${g.date}" data-id="${g.clips[0].id}" title="Clip này đúng là của buổi này">Đúng</a> <a class="small" data-act="noClip" data-d="${g.date}" data-id="${g.clips[0].id}" title="Clip này không phải của buổi này: buổi về Cần làm nếu không có clip nào khác">Không phải</a>`;
+  if (st === "clip") { const rv = reviewOf(g.clips[0].id); status += rv ? ` <span class="chip warn" title="${esc(rv.note || "")}">cần soát lại</span>` : ` <a class="small" data-act="review" data-id="${g.clips[0].id}" title="Đánh dấu để soát lại sau, kèm ghi chú ngắn">Cần soát lại</a>`; }
   if (st === "clip" && g.pinned) status += ` <a class="small" data-act="mark" data-d="${g.date}" data-s="" title="Bạn đã gắn clip này cho buổi này; bỏ gắn thì app tự ghép lại">Bỏ gắn tay</a>`;
   // buổi chưa có clip: clip gần đó (±3 ngày) đang tính cho buổi nào, để bạn thấy và đổi nếu app ghép sai
   const near = st === "todo" && g.near && g.near.length ? g.near.map(({ c, by }) => `<div class="small muted near">Clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""} ${by ? `đang tính cho buổi ${fmtDate(by.date)}${by.pinned ? " (bạn gắn)" : ""}` : "chưa gắn buổi nào"} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Clip này của buổi này</a> · ${liveAround(g.date, c)}</div>`).join("") : "";
@@ -1170,7 +1192,7 @@ async function capmKick() {
   CAPM.timer = setInterval(async () => {
     try {
       const s = await api("/api/capm/status", {});
-      if (!s.running) { clearInterval(CAPM.timer); ST = await api("/api/state"); render(); }
+      if (!s.running) { clearInterval(CAPM.timer); ST = await api("/api/state"); renderBg(); }
     } catch {}
   }, 15000);
 }
@@ -1254,7 +1276,7 @@ function renderAuto() {
     ${skipped ? `<a class="small" data-act="autoUnskip">Hiện lại ${skipped} mục đã bỏ</a>` : ""}</div>`;
   if (st.enabled && (st.items || []).length && !st.coOpen) h += `<p class="small warn">Mở ChatOverlay (bản 1.3.3 trở lên) để bắt đầu tải. ChatOverlay tải khi cửa sổ đang mở và không bận việc khác.</p>`;
   if (L.rows.some((r) => r.vids.some((v) => v.need)) && !L.vpn) h += `<p class="small muted">Video cần VPN chỉ được tải khi app thấy VPN đang bật (bấm Kiểm tra VPN ở thanh trên). Không thì để người tải hộ trên web.</p>`;
-  el.innerHTML = h;
+  setHtml(el, h);
   // báo mỗi ngày một lần khi có danh sách mới chưa duyệt
   const today = vnDate(Math.floor(Date.now() / 1000));
   if (fresh.length && localStorage.getItem("ppt-autonotify") !== today) {
@@ -1313,10 +1335,10 @@ function renderJob() {
   const sb = $("#scanAll"); if (sb) sb.disabled = JOB.state === "running";
   if (JOB.state === "running") {
     const name = { playlist: "Đang đọc danh sách phát của bạn", channel: "Đang đọc video trên kênh của bạn", streams: "Đang đọc danh sách stream", details: "Đang lấy ngày stream", check: "Đang kiểm tra truy cập (chỉ đọc, không tải)", rescan: "Đang quét lại (chỉ đọc, không tải)" }[JOB.kind] || "Đang chạy";
-    el.innerHTML = `${name}… ${JOB.done}${JOB.total ? "/" + JOB.total : ""} <a data-act="cancel">Dừng</a>`;
+    setHtml(el, `${name}… ${JOB.done}${JOB.total ? "/" + JOB.total : ""} <a data-act="cancel">Dừng</a>`);
     el.classList.remove("hidden");
   } else if (JOB.state === "error" || JOB.msg) {
-    el.innerHTML = `${esc(JOB.msg || "Có lỗi khi đọc dữ liệu.")} <a data-act="hideJob">Ẩn</a>`;
+    setHtml(el, `${esc(JOB.msg || "Có lỗi khi đọc dữ liệu.")} <a data-act="hideJob">Ẩn</a>`);
     el.classList.remove("hidden");
   } else el.classList.add("hidden");
 }
@@ -1356,6 +1378,7 @@ function renderSettings() {
       Stream nguồn: ${M.total} stream, cập nhật ${ago(ST.streamsUpdated)}</div><button class="primary" data-act="scanAll">Quét lại</button>
     <div>Stream chưa có ngày sau mốc: ${M.undated.length}</div><button data-act="refMore">Lấy ngày thêm 40</button>
     <div>File dữ liệu: ${ST.importInfo ? `đã nhập ${ago(ST.importInfo.at)} (${ST.importInfo.streams} stream, ${ST.importInfo.episodes} tập từ kênh khác)` : "chưa nhập"}</div><button data-act="import">Nhập file dữ liệu…</button>
+    <div>Khôi phục toàn bộ dữ liệu từ một tệp data.json (sao lưu dữ liệu hiện có trước)</div><button data-act="restore">Khôi phục dữ liệu…</button>
     <div>Stream có ngày ước tính: ${approxIds().length}</div><button data-act="refExact" ${approxIds().length ? "" : "disabled"}>Lấy giờ chính xác cho ${approxIds().length} stream ${(ST.youtube || {}).connected ? "(qua YouTube đã nối)" : "(cần bật VPN)"}</button>
   </div>
   <p class="small muted">App đọc tiêu đề, ngày, thời lượng bằng yt-dlp (luôn kèm --skip-download) và không xoá tệp. Video chỉ được tải khi bạn bật Tự tải stream cũ và bấm Duyệt: ChatOverlay tải đúng những video đó vào thư mục video nguồn. Ngày tính theo giờ Việt Nam. Dữ liệu lưu ở ${esc(ST.dataDir || "")}.</p>`;
@@ -1622,8 +1645,8 @@ async function webSync(pull = true, force = false) {
         applied++;
       }
       if (done.length) await api("/api/web/ack", { ids: done });
-      if (r.dl && typeof r.dl === "object" && JSON.stringify(r.dl) !== JSON.stringify(WEB.dl || {})) { WEB.dl = r.dl; if (!applied) { renderNeed(); renderAfter(); } }
-      if (applied) { render(); toast(`Đã ghi ${applied} thay đổi bạn làm trên web.`, 5000); }
+      if (r.dl && typeof r.dl === "object" && JSON.stringify(r.dl) !== JSON.stringify(WEB.dl || {})) { WEB.dl = r.dl; if (!applied) renderBg(() => { renderNeed(); renderAfter(); }); }
+      if (applied) { renderBg(); toast(`Đã ghi ${applied} thay đổi bạn làm trên web.`, 5000); }
     }
     const snap = webSnapshot();
     if (snap) {
@@ -1817,9 +1840,9 @@ async function ytWait(maxSec, until) {
     await new Promise((r) => setTimeout(r, 2000));
     ST = await api("/api/state");
     const y = ST.youtube || {};
-    if (until(y)) { render(); return y; }
+    if (until(y)) { renderBg(); return y; }
   }
-  render();
+  renderBg();
   return ST.youtube || {};
 }
 
@@ -1868,7 +1891,7 @@ function renderPub() {
     }
     h += `</details>`;
   }
-  el.innerHTML = h;
+  setHtml(el, h);
 }
 // các dòng giống nhau giữa hai bản, để tô màu chỗ khác
 function lineDiff(a, b) {
@@ -1983,6 +2006,16 @@ async function copyText(t) {
   catch { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); }
 }
 
+const reviewOf = (id) => (ST.marks || {})["review:" + id] || null;
+// 0.3.2: bấm không ăn ngay lần đầu: các vòng kiểm tra chạy ngầm vẽ lại cả trang, thay mất nút đúng lúc bạn đang bấm.
+// Giờ chỉ thay khi nội dung đổi, và việc vẽ lại do chạy ngầm chờ bạn nhả chuột (cộng 0,7 giây) mới vẽ.
+function setHtml(el, h) { if (el._h === h && el._hv === el.innerHTML) return; el.innerHTML = h; el._h = h; el._hv = el.innerHTML; }
+let ptrDown = false, lastPtr = 0;
+document.addEventListener("pointerdown", () => { ptrDown = true; lastPtr = Date.now(); }, { capture: true, passive: true });
+document.addEventListener("pointerup", () => { ptrDown = false; lastPtr = Date.now(); }, { capture: true, passive: true });
+document.addEventListener("pointercancel", () => { ptrDown = false; }, { capture: true, passive: true });
+function bgReady() { return !ptrDown && Date.now() - lastPtr > 700 && !DRAG.keys; }
+function renderBg(f = render) { if (!bgReady()) { setTimeout(() => renderBg(f), 300); return; } f(); }
 async function saveMark(key, s, extra) {
   ST.marks = ST.marks || {};
   const val = s ? { s, ...(extra || {}) } : null;
@@ -1998,12 +2031,13 @@ async function saveSettings(p) {
 
 async function scan(quiet) {
   const c = settings();
+  const before = JSON.stringify(SCAN);
   for (const [k, f] of [["src", c.srcFolder], ["out", c.outFolder]]) {
     if (!f) { SCAN[k] = null; continue; }
     try { SCAN[k] = await api("/api/scan", { folder: f }); }
     catch (e) { SCAN[k] = null; if (!quiet) toast(e.message, 4000); }
   }
-  render();
+  if (!quiet || JSON.stringify(SCAN) !== before) renderBg();
 }
 
 async function pick(kind) {
@@ -2013,6 +2047,21 @@ async function pick(kind) {
 // Stream chỉ có ngày ước tính (hoặc chưa có ngày) từ file dữ liệu, chưa có giờ thật.
 function approxIds() {
   return Object.entries(ST.streams || {}).filter(([, s]) => s.ik !== undefined && !exactDate(s) && (s.ik === "approx" || !s.idate)).map(([id]) => id);
+}
+
+// 0.3.2: thay toàn bộ dữ liệu bằng một tệp data.json (ví dụ bản dữ liệu chuẩn sau khi cài lại); app sao lưu tệp cũ trước
+async function restoreData() {
+  if (!confirm("Thay toàn bộ dữ liệu của app bằng tệp bạn chọn? App sao lưu dữ liệu hiện có thành một tệp riêng trước khi thay.")) return;
+  let body = {};
+  if (!ST.dialogs) { const p = prompt("Đường dẫn tới tệp data.json:"); if (!p) return; body = { path: p }; }
+  try {
+    const r = await api("/api/restore", body);
+    if (r.cancelled) return;
+    ST = await api("/api/state");
+    UI.limit = 60; delete SB.queue;
+    render();
+    toast(`Đã khôi phục dữ liệu${r.backup ? `. Dữ liệu cũ được sao lưu ở ${r.backup}` : ""}.`, 7000);
+  } catch (e) { toast(e.message, 6000); }
 }
 
 async function importData() {
@@ -2054,7 +2103,7 @@ async function pollJob() {
   clearTimeout(pollJob._t);
   JOB = await api("/api/job").catch(() => JOB);
   if (JOB.state === "running") {
-    if (JOB.kind === "details" && Date.now() - (pollJob._last || 0) > 8000) { pollJob._last = Date.now(); ST = await api("/api/state"); render(); } else renderJob();
+    if (JOB.kind === "details" && Date.now() - (pollJob._last || 0) > 8000) { pollJob._last = Date.now(); ST = await api("/api/state"); renderBg(); } else renderJob();
     pollJob._t = setTimeout(pollJob, 1000);
   } else {
     ST = await api("/api/state");
@@ -2109,6 +2158,16 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "autoUnskip") { await saveSettings({ autoSkip: [] }); renderAuto(); }
   else if (a === "doubts") { UI.doubts = !UI.doubts; renderNeed(); }
+  else if (a === "needAll") { UI.needAll = !UI.needAll; delete SB.need; renderNeed(); }
+  else if (a === "reviews") { UI.reviews = !UI.reviews; renderNeed(); }
+  else if (a === "review") {
+    const note = prompt("Ghi chú ngắn: cần soát lại điều gì?", "");
+    if (note === null) return;
+    const c = M.clips.find((x) => x.id === el.dataset.id);
+    await saveMark("review:" + el.dataset.id, "review", { note: note.trim().slice(0, 300), at: Math.floor(Date.now() / 1000), date: c ? c.date : null });
+    render(); toast("Đã đánh dấu clip cần soát lại. Danh sách nằm dưới mục Cần làm.", 4000);
+  }
+  else if (a === "unreview") { await saveMark("review:" + el.dataset.id, null); render(); }
   else if (a === "noClip") {
     const k = "noclip:" + el.dataset.d, prev = ((ST.marks || {})[k] || {}).ids || [];
     await saveMark(k, "no", { ids: [...new Set([...prev, el.dataset.id])].slice(-20) });
@@ -2226,6 +2285,7 @@ document.addEventListener("click", async (ev) => {
   else if (a === "refAll") startJob({ kind: "streams", urls: c.sources }, fetchDates);
   else if (a === "refMore" || a === "refAnchor") fetchDates();
   else if (a === "import") await importData();
+  else if (a === "restore") await restoreData();
   else if (a === "refExact") {
     // đã nối YouTube: đọc bằng YouTube (đọc được cả video giới hạn độ tuổi); còn sót thì mới dùng yt-dlp (cần VPN)
     if ((ST.youtube || {}).connected) await ytScan(false);

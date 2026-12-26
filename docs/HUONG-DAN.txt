@@ -575,3 +575,12 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - Clip Livestream bán hàng được ghép vào buổi live có tiêu đề nói về bán hàng (ví dụ "Ngày 2 bán hàng") trước
      buổi live khác cùng ngày.
    - Nút Đúng, Không phải và clip bạn tự gắn vẫn được giữ trước mọi quy tắc trên.
+   - Video ngắn (dài 3 phút trở xuống, hoặc tiêu đề bắt đầu bằng "Tóm tắt") không đem đi ghép với buổi live.
+   - Nút "Cần soát lại" trên dòng có clip: ghi một câu ngắn để quay lại tìm buổi live đúng sau. Danh sách các clip
+     cần soát lại nằm dưới mục Cần làm, bấm "Xem danh sách". Bấm "Bỏ nhãn" khi đã xong.
+   - Cần làm chỉ hiện 6 mục cho gọn. Bấm "Xem tất cả" để thấy phần còn lại, dữ liệu không mất gì.
+   - Sửa lỗi bấm phải 2-3 lần mới ăn: trước đây mỗi lần cửa sổ app được bấm vào, app quét lại thư mục và vẽ lại
+     cả trang, thay mất nút đúng lúc bạn đang bấm. Giờ app chỉ vẽ lại khi có thay đổi, và chờ bạn nhả chuột rồi
+     mới vẽ. App cũng vẽ danh sách nhanh hơn khoảng 2,5 lần.
+   - Cài đặt > Dữ liệu từ YouTube > "Khôi phục dữ liệu…": chọn một tệp data.json để thay toàn bộ dữ liệu. App sao
+     lưu dữ liệu đang có thành tệp data-truoc-khoi-phuc-<số>.json trong thư mục dữ liệu trước khi thay.

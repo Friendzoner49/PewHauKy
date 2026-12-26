@@ -126,6 +126,7 @@ fn handle(mut req: Request) {
         .map(|_| json!({"ok": true})),
         "/api/scan" => disk::scan(b["folder"].as_str().unwrap_or("")),
         "/api/import" => import_file(&b),
+        "/api/restore" => restore_file(&b),
         "/api/pick" => ui::pick(b["kind"].as_str().unwrap_or("")).map(|p| json!({"path": p})),
         "/api/open" => {
             let u = b["url"].as_str().unwrap_or("");
@@ -175,6 +176,25 @@ fn handle(mut req: Request) {
 }
 
 /// Nhập file dữ liệu (định dạng pewpew-tracker-import). Chỉ đọc tệp, không sửa hay xoá gì trên đĩa.
+/// 0.3.2: thay toàn bộ data.json bằng tệp bạn chọn, sau khi sao lưu tệp hiện có
+fn restore_file(b: &Value) -> Result<Value, String> {
+    let path = match b["path"].as_str().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => p.trim_matches('"').to_string(),
+        None => ui::pick("restore")?,
+    };
+    if path.is_empty() {
+        return Ok(json!({"cancelled": true}));
+    }
+    let meta = std::fs::metadata(&path).map_err(|e| format!("Không đọc được tệp: {e}"))?;
+    if meta.len() > 50 << 20 {
+        return Err("Tệp quá lớn (giới hạn 50 MB).".into());
+    }
+    let data = std::fs::read(&path).map_err(|e| format!("Không đọc được tệp: {e}"))?;
+    let data = data.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(&data);
+    let v: Value = serde_json::from_slice(data).map_err(|_| "Tệp không phải JSON hợp lệ.".to_string())?;
+    store::restore(v)
+}
+
 fn import_file(b: &Value) -> Result<Value, String> {
     let path = match b["path"].as_str().map(str::trim).filter(|p| !p.is_empty()) {
         Some(p) => p.trim_matches('"').to_string(),

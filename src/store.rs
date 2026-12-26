@@ -42,6 +42,27 @@ pub fn with<R>(f: impl FnOnce(&mut Value) -> R) -> R {
     r
 }
 
+/// 0.3.2: thay toàn bộ dữ liệu bằng tệp data.json bạn chọn. Tệp hiện có được sao lưu trước, không xoá.
+pub fn restore(v: Value) -> Result<Value, String> {
+    let ok = v.is_object() && ["streams", "marks", "settings"].iter().any(|k| v[*k].is_object());
+    if !ok {
+        return Err("Tệp này không phải dữ liệu PewPew Tracker (data.json).".into());
+    }
+    flush();
+    let p = path();
+    let mut backup = String::new();
+    if p.exists() {
+        let b = data_dir().join(format!("data-truoc-khoi-phuc-{}.json", crate::util::now_secs()));
+        std::fs::copy(&p, &b).map_err(|e| format!("Không sao lưu được dữ liệu hiện có: {e}"))?;
+        backup = b.display().to_string();
+    }
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(&v).unwrap()).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| format!("Không ghi được dữ liệu: {e}"))?;
+    load();
+    log(&format!("restore: replaced data.json, backup {backup}"));
+    Ok(json!({"ok": true, "backup": backup}))
+}
+
 /// Gộp từng khoá con: {"settings":{..}, "marks":{date: {..}|null}}
 pub fn patch(p: &Value) -> Result<(), String> {
     let Some(obj) = p.as_object() else { return Err("Dữ liệu không hợp lệ".into()) };

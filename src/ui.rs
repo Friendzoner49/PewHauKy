@@ -87,6 +87,7 @@ mod win {
             "out" => d.set_title("Chọn thư mục chứa video thành phẩm").pick_folder(),
             "ytdlp" => d.set_title("Chọn tệp yt-dlp.exe").add_filter("yt-dlp", &["exe"]).pick_file(),
             "import" => d.set_title("Chọn file dữ liệu PewPew (.json)").add_filter("Dữ liệu PewPew", &["json"]).pick_file(),
+            "restore" => d.set_title("Chọn tệp data.json để khôi phục").add_filter("Dữ liệu PewPew Tracker", &["json"]).pick_file(),
             "client" => d.set_title("Chọn file client_secret….json tải từ Google Cloud").add_filter("Tệp JSON", &["json"]).pick_file(),
             _ => return Err("Loại không hợp lệ".into()),
         };
