@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.3.1 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.3.2 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -564,3 +564,8 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
    - "Dừng tải" hoặc tắt ô trong Cài đặt: ChatOverlay dừng video đang tải, phần đã tải giữ lại để lần sau tải tiếp.
    - Tracker vẫn chỉ đọc khi quét (yt-dlp luôn kèm --skip-download); việc tải do ChatOverlay làm, chỉ với video bạn
      đã duyệt. Trang web không thể tự bắt đầu tải.
+
+37. BẢN 0.3.2: CLIP DÀI HƠN BUỔI LIVE THÌ GHI "CHƯA CHẮC"
+   - Clip dài hơn hẳn tổng các buổi live của ngày đó (hơn 2 phút) thì không thể cắt từ đó ra, nên lần ghép đó
+     thành "chưa chắc", kèm lý do "có thể thiếu một buổi live trong dữ liệu" (buổi live đã bị xoá, chỉ dành cho
+     hội viên, hoặc ở kênh khác). Trước đây những lần ghép này được tính là chắc.

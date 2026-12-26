@@ -343,6 +343,14 @@ function build() {
         used.add(c.id); g.clips.push(c);
       }
     }
+    // 0.3.2: clip dài hơn hẳn tổng các buổi live của ngày đó thì không thể cắt từ đó ra: có thể thiếu một buổi live
+    // trong dữ liệu (đã xoá, chỉ hội viên, hoặc ở kênh khác).
+    for (const g of groups) {
+      if (!g.clips.length || g.pinned || g.capMatch) continue;
+      const tot = g.streams.reduce((a, x) => a + durSec(x.dur), 0) + g.md.reduce((a, e) => a + ((e.links[0] || {}).min || 0) * 60, 0);
+      const long = tot > 0 && g.clips.find((c) => durSec(c.dur) > tot + 120);
+      if (long) { const prev = g.conf === "maybe" && g.why ? g.why + "; " : ""; g.conf = "maybe"; g.why = prev + `clip dài ${fmtDur(durSec(long.dur))}, hơn buổi live (${fmtDur(tot)}): có thể thiếu một buổi live trong dữ liệu`; }
+    }
     // gợi ý cho buổi chưa có clip: clip gần đó (±3 ngày, hợp loại) đang gắn với buổi nào, để bạn đổi nếu sai
     const holder = new Map();
     for (const g of groups) for (const c of g.clips) holder.set(c.id, g);
