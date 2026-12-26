@@ -73,7 +73,15 @@ The full list is in **Help > Keyboard shortcuts**.
 - When the source is a low-bitrate AV1 or VP9 file, YouTube's recommended level can make the export several times larger than the source. Choose H.265, **−30%** or your own bitrate for a smaller file.
 - Videos shot on a phone with a rotation flag are not supported yet. The app says so when you open one.
 - The **Timeline & title** tab is optional. It needs a separate engine, installed on your PC, that is not part of this repository. PewHauKy itself never talks to an AI service. Everything else works without the engine.
-- With [PewPew Tracker](https://github.com/Friendzoner49/youtube-chat-overlay/tree/pewpew-tracker) on the same PC, that tab can get the automatic subtitles of your own YouTube videos and send an approved title and timeline to Tracker. YouTube changes only when you confirm in Tracker. PewHauKy never holds a YouTube login.
+- With [PewPew Tracker](https://github.com/Friendzoner49/PewHauKy/tree/pewpew-tracker) on the same PC, that tab can get the automatic subtitles of your own YouTube videos and send an approved title and timeline to Tracker. YouTube changes only when you confirm in Tracker. PewHauKy never holds a YouTube login.
+
+## PewPew Tracker
+
+The [`pewpew-tracker`](https://github.com/Friendzoner49/PewHauKy/tree/pewpew-tracker) branch of this repo holds PewPew Tracker, a Windows app that tracks progress on cutting talkshow clips from old livestreams: it matches published clips to their streams and lists what to download. Its interface is in Vietnamese.
+
+- Download: [**PewPewTracker-windows-x64.zip**](https://github.com/Friendzoner49/PewHauKy/releases/download/tracker-latest/PewPewTracker-windows-x64.zip). Older versions are [here](https://github.com/Friendzoner49/PewHauKy/releases?q=tracker&expanded=true).
+- Tracker releases use `tracker-v…` tags and are never marked as the latest release, so PewHauKy's download link and updater are not affected. To release one: **Actions** tab, **PewPew Tracker release**, **Run workflow** on `main`.
+- Tracker's source is MIT licensed (see `LICENSE` on that branch).
 
 ## Report a problem
 
