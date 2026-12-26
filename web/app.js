@@ -178,6 +178,8 @@ function build() {
     clips.push({ ...v, idx: 0, onChannel: true, date: titleDate(v.title) || v.date || null });
   }
   for (const c of clips) if (isShort(c)) c.short = true;
+  // 0.3.3: clip bạn đánh dấu "Không có buổi live gốc" hoặc "Không phải live của PewPew": không đem đi ghép, không nằm trong danh sách cần soát lại
+  for (const c of clips) { const x = clipX(c.id); if (x) { c.short = true; c.excl = x; } }
   const clipByDate = new Map();
   for (const c of clips) if (c.date && !c.short) { if (!clipByDate.has(c.date)) clipByDate.set(c.date, []); clipByDate.get(c.date).push(c); }
 
@@ -261,9 +263,11 @@ function build() {
     const used = new Set();
     for (const g of groups) {
       g.clips = [];
-      const pin = marks[g.date] && marks[g.date].clip && clipById.get(marks[g.date].clip);
-      if (pin && !used.has(pin.id)) {
-        g.clips = [pin]; g.pinned = true; used.add(pin.id);
+      // 0.3.3: một buổi ghim được nhiều clip (marks[date].clips), vẫn đọc được tệp cũ chỉ có marks[date].clip
+      const pins = pinIds(marks[g.date]).map((id) => clipById.get(id)).filter((c) => c && !used.has(c.id));
+      if (pins.length) {
+        g.clips = pins; g.pinned = true; for (const c of pins) used.add(c.id);
+        const pin = pins[0];
         if (pin.date && pin.date !== g.date) { g.nightOf = pin.date; g.fuzzy = Math.abs(dayN(pin.date) - dayN(g.date)); }
       }
     }
@@ -351,8 +355,9 @@ function build() {
     for (const g of groups) {
       if (!g.clips.length || g.pinned) continue;
       const kind = kindOf(g);
+      const nc = noClip(g.date);
       for (const c of clipByDate.get(g.date) || []) {
-        if (used.has(c.id)) continue;
+        if (used.has(c.id) || nc.has(c.id)) continue; // 0.3.3: bạn đã bấm "Không phải" cho cặp này
         const ct = clipType(c.title);
         if (ct === "show" || (kind === "sp" && !ct)) continue;
         used.add(c.id); g.clips.push(c);
@@ -561,7 +566,7 @@ function buildSpecial(spGroups, clips, marks, today, cfg) {
   const spDates = new Set(items.map((it) => it.date));
   for (const c of clips) {
     const t = clipType(c.title);
-    if (!t || t === "show" || have.has(c.id) || spDates.has(c.date)) continue;
+    if (!t || t === "show" || c.excl || have.has(c.id) || spDates.has(c.date)) continue;
     items.push({ key: "clip:" + c.id, type: "non", sub: t, date: c.date, g: { streams: [], md: [], clips: [c] }, clips: [c], mark: {}, state: "clip", title: c.title, onlyClip: true });
   }
   // 0.2.21: chỉ hai trạng thái xong và chưa; Bỏ qua (buổi không có talkshow) tính là xong
@@ -1006,13 +1011,21 @@ function renderNeed() {
     const cById = new Map(M.clips.map((c) => [c.id, c]));
     html += `<div class="small muted note-after">${rvs.length} clip cần soát lại. <a data-act="reviews">${UI.reviews ? "Ẩn" : "Xem danh sách"}</a></div>`;
     if (UI.reviews) html += `<div class="ytbox doubts">${rvs.slice(0, 80).map((r) => { const c = cById.get(r.id) || { id: r.id, title: r.title || r.id }; const by = [...M.list, ...M.afterList].find((g) => g.clips.some((x) => x.id === r.id));
-      return `<div class="small near">Clip <a data-act="open" data-id="${esc(r.id)}" title="${esc(c.title || "")}">${c.date ? fmtDate(c.date) : esc(shortT(c.title || r.id, 40))}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}${by ? `, đang ghép buổi ${fmtDate(by.date)}` : ", chưa gắn buổi nào"}: ${esc(r.note || "")} · <a data-act="unreview" data-id="${esc(r.id)}">Bỏ nhãn</a>${c.date ? " · " + liveAround(by ? by.date : c.date, c) : ""}</div>`; }).join("")}</div>`;
+      return `<div class="small near">Clip <a data-act="open" data-id="${esc(r.id)}" title="${esc(c.title || "")}">${c.date ? fmtDate(c.date) : esc(shortT(c.title || r.id, 40))}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}${by ? `, đang ghép buổi ${fmtDate(by.date)}` : ", chưa gắn buổi nào"}: ${esc(r.note || "")} · <a data-act="unreview" data-id="${esc(r.id)}">Bỏ nhãn</a> · <a data-act="clipx" data-x="nolive" data-id="${esc(r.id)}" title="Clip của PewPew nhưng buổi live gốc không có trong dữ liệu: thôi ghép, thôi nhắc">Không có buổi gốc</a> · <a data-act="clipx" data-x="notpew" data-id="${esc(r.id)}" title="Clip từ live của người khác: thôi ghép, thôi nhắc">Không phải live của PewPew</a>${c.date ? " · " + liveAround(by ? by.date : c.date, c) : ""}</div>`; }).join("")}</div>`;
+  }
+  // 0.3.3: clip không đem đi ghép (không có buổi live gốc, hoặc không phải live của PewPew), bỏ nhãn được
+  const xs = Object.entries(ST.marks || {}).filter(([k, v]) => k.startsWith("clipx:") && v && CLIPX[v.s]).map(([k, v]) => ({ id: k.slice(6), s: v.s }));
+  if (xs.length) {
+    const cById = new Map(M.clips.map((c) => [c.id, c]));
+    const nl = xs.filter((x) => x.s === "nolive").length;
+    html += `<div class="small muted note-after">${xs.length} clip không đem đi ghép (${nl} không có buổi live gốc, ${xs.length - nl} không phải live của PewPew). <a data-act="clipxs">${UI.clipxs ? "Ẩn" : "Xem"}</a></div>`;
+    if (UI.clipxs) html += `<div class="ytbox doubts">${xs.map((x) => { const c = cById.get(x.id) || { title: x.id }; return `<div class="small near"><a data-act="open" data-id="${esc(x.id)}" title="${esc(c.title || "")}">${esc(shortT(c.title || x.id, 60))}</a>: ${CLIPX[x.s]} · <a data-act="unclipx" data-id="${esc(x.id)}">Bỏ nhãn</a></div>`; }).join("")}</div>`;
   }
   // 0.2.34: clip app ghép chưa chắc, để bạn xác nhận (các buổi này tạm tính là đã có clip)
   const doubt = [...M.list, ...M.afterList].filter((g) => g.state === "clip" && g.conf === "maybe" && !g.pinned && !reviewOf(g.clips[0].id));
   if (doubt.length) {
     html += `<div class="small muted note-after">${doubt.length} buổi đang tạm tính là đã có clip nhưng app chưa chắc. <a data-act="doubts">${UI.doubts ? "Ẩn" : "Xem và xác nhận"}</a></div>`;
-    if (UI.doubts) html += `<div class="ytbox doubts">${doubt.slice(0, 40).map((g) => { const c = g.clips[0]; return `<div class="small near">Buổi <b>${fmtDate(g.date)}${g.approx ? "?" : ""}</b> (${esc(shortT(gTitle(g), 50))}) ← clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}: ${esc(g.why || "")} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Đúng</a> · <a data-act="noClip" data-d="${g.date}" data-id="${c.id}">Không phải</a> · ${liveAround(g.date, c)}</div>`; }).join("")}</div>`;
+    if (UI.doubts) html += `<div class="ytbox doubts">${doubt.slice(0, 40).map((g) => { const c = g.clips[0]; return `<div class="small near">Buổi <b>${fmtDate(g.date)}${g.approx ? "?" : ""}</b> (${esc(shortT(gTitle(g), 50))}) ← clip <a data-act="open" data-id="${c.id}" title="${esc(c.title)}">${fmtDate(c.date)}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}: ${esc(g.why || "")} · <a data-act="pinClip" data-d="${g.date}" data-id="${c.id}">Đúng</a> · <a data-act="noClip" data-d="${g.date}" data-id="${c.id}">Không phải</a> · <a data-act="clipx" data-x="nolive" data-id="${c.id}">Không có buổi gốc</a> · <a data-act="clipx" data-x="notpew" data-id="${c.id}">Không phải live của PewPew</a> · ${liveAround(g.date, c)}</div>`; }).join("")}</div>`;
   }
   if (savedOrder("non").length || savedOrder("talk").length) html += `<div class="small muted note-after">Đang dùng thứ tự bạn kéo thả. <a data-act="orderReset">Về thứ tự gốc</a></div>`;
   // 0.3.2: Cần làm hiện 6 mục cho gọn; bấm Xem tất cả để thấy phần còn lại (dữ liệu không đổi)
@@ -2007,6 +2020,10 @@ async function copyText(t) {
 }
 
 const reviewOf = (id) => (ST.marks || {})["review:" + id] || null;
+// 0.3.3: nhãn cho clip không đem đi ghép: "nolive" (clip của PewPew nhưng buổi live gốc không có trong dữ liệu), "notpew" (không phải live của PewPew)
+const CLIPX = { nolive: "không có buổi live gốc", notpew: "không phải live của PewPew" };
+const clipX = (id) => { const m = ((ST && ST.marks) || {})["clipx:" + id]; return m && CLIPX[m.s] ? m.s : null; };
+const pinIds = (mk) => !mk ? [] : [...new Set([...(Array.isArray(mk.clips) ? mk.clips : []), ...(mk.clip ? [mk.clip] : [])])];
 // 0.3.2: bấm không ăn ngay lần đầu: các vòng kiểm tra chạy ngầm vẽ lại cả trang, thay mất nút đúng lúc bạn đang bấm.
 // Giờ chỉ thay khi nội dung đổi, và việc vẽ lại do chạy ngầm chờ bạn nhả chuột (cộng 0,7 giây) mới vẽ.
 function setHtml(el, h) { if (el._h === h && el._hv === el.innerHTML) return; el.innerHTML = h; el._h = h; el._hv = el.innerHTML; }
@@ -2160,6 +2177,15 @@ document.addEventListener("click", async (ev) => {
   else if (a === "doubts") { UI.doubts = !UI.doubts; renderNeed(); }
   else if (a === "needAll") { UI.needAll = !UI.needAll; delete SB.need; renderNeed(); }
   else if (a === "reviews") { UI.reviews = !UI.reviews; renderNeed(); }
+  else if (a === "clipxs") { UI.clipxs = !UI.clipxs; renderNeed(); }
+  else if (a === "clipx") {
+    const x = el.dataset.x, id = el.dataset.id;
+    if (!CLIPX[x]) return;
+    await saveMark("clipx:" + id, x, { at: Math.floor(Date.now() / 1000) });
+    if (reviewOf(id)) await saveMark("review:" + id, null);
+    render(); toast(`Đã ghi: ${CLIPX[x]}. App thôi ghép clip này và thôi nhắc. Bỏ nhãn ở mục "clip không đem đi ghép" dưới Cần làm.`, 6000);
+  }
+  else if (a === "unclipx") { await saveMark("clipx:" + el.dataset.id, null); render(); toast("Đã bỏ nhãn: app ghép lại clip này.", 4000); }
   else if (a === "review") {
     const note = prompt("Ghi chú ngắn: cần soát lại điều gì?", "");
     if (note === null) return;
@@ -2182,7 +2208,9 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "pinClip") {
     const c = M.clips && M.clips.find ? M.clips.find((x) => x.id === el.dataset.id) : null;
-    await saveMark(el.dataset.d, "done", { clip: el.dataset.id, note: `Bạn gắn clip${c && c.date ? " " + fmtDate(c.date) : ""} cho buổi này` });
+    const prev = (ST.marks || {})[el.dataset.d];
+    const ids = [...new Set([...pinIds(prev && prev.s === "done" ? prev : null), el.dataset.id])];
+    await saveMark(el.dataset.d, "done", { clip: ids[0], clips: ids, note: `Bạn gắn ${ids.length > 1 ? ids.length + " clip" : "clip" + (c && c.date ? " " + fmtDate(c.date) : "")} cho buổi này` });
     render();
     toast(`Đã gắn clip cho buổi ${fmtDate(el.dataset.d)}. Buổi đang giữ clip đó (nếu có) sẽ được ghép lại hoặc về Cần làm.`, 6000);
   }

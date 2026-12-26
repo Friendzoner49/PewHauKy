@@ -1,4 +1,4 @@
-PEWPEW TRACKER 0.3.2 – HƯỚNG DẪN NGẮN
+PEWPEW TRACKER 0.3.3 – HƯỚNG DẪN NGẮN
 ======================================
 
 App cho bạn một hàng đợi: các buổi live của PewPew, bắt đầu từ video mốc rồi lùi dần về
@@ -586,3 +586,12 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      lưu dữ liệu đang có thành tệp data-truoc-khoi-phuc-<số>.json trong thư mục dữ liệu trước khi thay.
    - Tracker chuyển sang repo PewHauKy (nhánh pewpew-tracker): github.com/Friendzoner49/PewHauKy. Từ bản này app
      tìm bản mới ở đó. Dữ liệu và cài đặt của bạn không đổi.
+
+38. BẢN 0.3.3: GHIM NHIỀU CLIP CHO MỘT BUỔI, NHÃN KHÔNG ĐEM ĐI GHÉP
+   - Một buổi live ghim được nhiều clip: bấm "Clip này của buổi này" cho clip thứ hai thì clip đã ghim trước vẫn
+     giữ nguyên. Tệp dữ liệu của bản cũ vẫn mở được.
+   - Nút "Không phải" giờ chặn cả bước tự gắn thêm clip cùng ngày, nên clip đã loại không quay lại buổi đó.
+   - Hai nhãn mới trong danh sách Cần soát lại và danh sách chưa chắc: "Không có buổi gốc" (clip của PewPew nhưng
+     buổi live gốc không có trong dữ liệu) và "Không phải live của PewPew" (clip từ live của người khác). Clip có
+     nhãn không đem đi ghép và không bị nhắc nữa. Dưới mục Cần làm có dòng "clip không đem đi ghép", bấm Xem để
+     thấy danh sách và bấm "Bỏ nhãn" khi cần.
