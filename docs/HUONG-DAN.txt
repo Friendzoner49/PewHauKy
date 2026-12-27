@@ -611,8 +611,13 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      cloudflare-pages lên, bấm Save and Deploy. Trang chưa lên mã mới thì vẫn
      chạy như cũ, chỉ chưa có thẻ Cần xem, và app không gửi danh sách này lên trang cũ.
 
-40. BẢN 0.3.4: GIAO DIỆN MỚI
-   - Giao diện theo phong cách các mẫu ứng dụng làm việc của Fragma UI: nền sáng màu giấy, nút bo tròn không viền,
-     thẻ trắng bo lớn có bóng nhẹ, màu nhấn xanh ngọc. Giao diện tối cũng đổi theo (màu nhấn xanh chanh).
-   - Mọi nút và chức năng giữ nguyên chỗ cũ. Không thêm hiệu ứng chuyển động, nên bấm và kéo thả vẫn như bản trước.
-   - Đổi sáng hoặc tối ở Cài đặt, Giao diện.
+40. BẢN 0.3.4: GIAO DIỆN MỚI, THẺ CẦN XEM TRÊN WEB (GỒM CẢ 0.3.3)
+   - Giao diện mới theo phong cách các mẫu ứng dụng làm việc của Fragma UI: nền sáng màu giấy, nút bo tròn không viền,
+     thẻ trắng bo lớn có bóng nhẹ, màu nhấn xanh ngọc. Giao diện tối cũng đổi theo (màu nhấn xanh chanh). Mọi nút giữ
+     chỗ cũ, không thêm hiệu ứng chuyển động. Đổi sáng hoặc tối ở Cài đặt, Giao diện.
+   - Thẻ Cần xem trên Lịch trên web: người ở Việt Nam xem các clip bị chặn ở nước bạn và chọn buổi live gốc; câu trả lời
+     hiện trong danh sách Cần soát lại, bạn bấm Nhận thì app mới ghim (xem mục 39). Cần tải thư mục cloudflare-pages
+     lên Cloudflare Pages lại một lần.
+   - Một buổi live ghim được nhiều clip; nút "Không phải" chặn cả bước tự gắn thêm clip cùng ngày; hai nhãn mới "Không
+     có buổi gốc" và "Không phải live của PewPew" (xem mục 38).
+   - Tệp dữ liệu của bản cũ vẫn mở được.
