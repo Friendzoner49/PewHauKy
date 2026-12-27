@@ -224,3 +224,4 @@ a.chip[data-act=vpnMark]{cursor:pointer}
 .ad-d{white-space:nowrap;min-width:5.5em;font-weight:600}
 .ad-c,.ad-l{white-space:nowrap;color:var(--muted)}
 .ad-t{flex:1 1 0;min-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xa-ans{margin:3px 0 2px 12px;padding:4px 8px;border-left:3px solid var(--ok, #3fbf7f);background:rgba(63,191,127,.08);border-radius:4px}

@@ -11,7 +11,7 @@ use std::io::Write;
 use std::process::Stdio;
 
 pub const WORKER_JS: &str = include_str!("../web/worker.js");
-pub const WORKER_VERSION: u64 = 8;
+pub const WORKER_VERSION: u64 = 9;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -186,6 +186,12 @@ pub fn push(b: &Value) -> Result<Value, String> {
         }
     };
     let mut snap = snap.clone();
+    // Trang bản cũ (trước bản 9) lưu nguyên lịch công khai: không gửi danh sách Cần xem cho trang đó.
+    if v["remoteVersion"].as_u64().unwrap_or(0) < 9 {
+        if let Some(o) = snap.as_object_mut() {
+            o.remove("xem");
+        }
+    }
     snap["helperHash"] = json!(hex(&Sha256::digest(hk.as_bytes())));
     let r = call("POST", "/api/push", Some(&snap));
     note(r.as_ref().map_err(|e| e.as_str()), "lastPush");

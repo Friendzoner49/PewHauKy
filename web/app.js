@@ -1011,7 +1011,7 @@ function renderNeed() {
     const cById = new Map(M.clips.map((c) => [c.id, c]));
     html += `<div class="small muted note-after">${rvs.length} clip cần soát lại. <a data-act="reviews">${UI.reviews ? "Ẩn" : "Xem danh sách"}</a></div>`;
     if (UI.reviews) html += `<div class="ytbox doubts">${rvs.slice(0, 80).map((r) => { const c = cById.get(r.id) || { id: r.id, title: r.title || r.id }; const by = [...M.list, ...M.afterList].find((g) => g.clips.some((x) => x.id === r.id));
-      return `<div class="small near">Clip <a data-act="open" data-id="${esc(r.id)}" title="${esc(c.title || "")}">${c.date ? fmtDate(c.date) : esc(shortT(c.title || r.id, 40))}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}${by ? `, đang ghép buổi ${fmtDate(by.date)}` : ", chưa gắn buổi nào"}: ${esc(r.note || "")} · <a data-act="unreview" data-id="${esc(r.id)}">Bỏ nhãn</a> · <a data-act="clipx" data-x="nolive" data-id="${esc(r.id)}" title="Clip của PewPew nhưng buổi live gốc không có trong dữ liệu: thôi ghép, thôi nhắc">Không có buổi gốc</a> · <a data-act="clipx" data-x="notpew" data-id="${esc(r.id)}" title="Clip từ live của người khác: thôi ghép, thôi nhắc">Không phải live của PewPew</a>${c.date ? " · " + liveAround(by ? by.date : c.date, c) : ""}</div>`; }).join("")}</div>`;
+      return `<div class="small near">Clip <a data-act="open" data-id="${esc(r.id)}" title="${esc(c.title || "")}">${c.date ? fmtDate(c.date) : esc(shortT(c.title || r.id, 40))}</a>${c.dur ? ` (${fmtDur(durSec(c.dur))})` : ""}${by ? `, đang ghép buổi ${fmtDate(by.date)}` : ", chưa gắn buổi nào"}: ${esc(r.note || "")} · <a data-act="unreview" data-id="${esc(r.id)}">Bỏ nhãn</a> · <a data-act="clipx" data-x="nolive" data-id="${esc(r.id)}" title="Clip của PewPew nhưng buổi live gốc không có trong dữ liệu: thôi ghép, thôi nhắc">Không có buổi gốc</a> · <a data-act="clipx" data-x="notpew" data-id="${esc(r.id)}" title="Clip từ live của người khác: thôi ghép, thôi nhắc">Không phải live của PewPew</a>${c.date ? " · " + liveAround(by ? by.date : c.date, c) : ""} · ${webOn() ? (xemOf(r) ? `<a data-act="xemOff" data-id="${esc(r.id)}" title="Bỏ clip này khỏi thẻ Cần xem trên web">Thôi nhờ người ở Việt Nam xem</a>` : `<a data-act="xemOn" data-id="${esc(r.id)}" title="Đưa clip này lên thẻ Cần xem trên web, kèm các buổi live quanh ngày clip">Nhờ người ở Việt Nam xem</a>`) : ""}${xaHtml(r)}</div>`; }).join("")}</div>`;
   }
   // 0.3.3: clip không đem đi ghép (không có buổi live gốc, hoặc không phải live của PewPew), bỏ nhãn được
   const xs = Object.entries(ST.marks || {}).filter(([k, v]) => k.startsWith("clipx:") && v && CLIPX[v.s]).map(([k, v]) => ({ id: k.slice(6), s: v.s }));
@@ -1436,7 +1436,7 @@ document.addEventListener("mousedown", (ev) => { if (ev.target && ev.target.id =
 // App đẩy Lịch đăng và mục Cần làm lên trang của bạn; thay đổi bạn làm trên trang (Xong, Bỏ qua,
 // Đã hẹn giờ) được app lấy về và ghi như khi bấm trong app. Không gửi mã Google/YouTube lên trang.
 // sent: bản lịch đã đẩy lần cuối (bỏ giờ tạo), để chỉ đẩy khi lịch thật sự đổi (gói miễn phí: 1.000 lượt ghi mỗi ngày)
-const WEB = { busy: false, timer: 0, keys: new Set(), lastPull: 0, sent: "", sentAt: 0, fail: 0, dl: null };
+const WEB = { busy: false, timer: 0, keys: new Set(), lastPull: 0, sent: "", sentAt: 0, fail: 0, dl: null, xa: null };
 const webOn = () => !!(ST && ST.web && ST.web.configured);
 function webLinks(g) {
   if (!g) return [];
@@ -1447,6 +1447,42 @@ function webLinks(g) {
   return out.slice(0, 8);
 }
 const webIds = (g) => webLinks(g).map((l) => l.id);
+// 0.3.3: thẻ Cần xem trên web. Clip Cần soát lại mà bạn nhờ người ở Việt Nam xem (mark có vn), hoặc clip bị chặn
+// ở nước bạn. Buổi live gợi ý lấy từ mark (cands), không có thì lấy các buổi trong 2 ngày quanh ngày clip.
+// cands rỗng: người xem chỉ mô tả clip.
+const blockedHere = (id) => vpnOf(id) === "need" || ((ST.access || {})[id] || {}).s === "region";
+function xemOf(r) {
+  if (!r || (ST.marks || {})["clipx:" + r.id]) return false;
+  if (r.vn === false) return false;
+  return !!r.vn || blockedHere(r.id) || (Array.isArray(r.cands) && r.cands.some(blockedHere));
+}
+function xemList() {
+  const cById = new Map((M.clips || []).map((c) => [c.id, c]));
+  const out = [];
+  for (const [k, v] of Object.entries(ST.marks || {})) {
+    if (!k.startsWith("review:") || !v) continue;
+    const r = { id: k.slice(7), ...v };
+    if (!xemOf(r)) continue;
+    const c = cById.get(r.id) || { id: r.id, title: r.title || "", date: r.date || null };
+    const date = c.date || r.date || "";
+    const ids = Array.isArray(r.cands) ? r.cands : date ? liveNear(date, 2).map((x) => x.id).slice(0, 8) : [];
+    const cands = ids.map((id) => { const st = (ST.streams || {})[id] || {}; const d = dateOf(st); return { id, label: `${d ? fmtDate(d) + " " : ""}${st.t || ""}`.trim() || id, min: st.d ? Math.round(durSec(st.d) / 60) : 0 }; });
+    out.push({ id: r.id, title: c.title || "", date, min: c.dur ? Math.round(durSec(c.dur) / 60) : 0, hint: r.hint || "", blocked: blockedHere(r.id) ? "clip" : cands.some((x) => blockedHere(x.id)) ? "lives" : "", cands, stage: r.stage || 9 });
+  }
+  return out.sort((a, b) => a.stage - b.stage || String(a.date).localeCompare(String(b.date))).slice(0, 60).map(({ stage, ...x }) => x);
+}
+// Câu trả lời của người xem trên web (kéo về cùng lúc với thay đổi từ web). Bạn bấm Nhận thì app mới ghim clip
+// hoặc ghi "Không có buổi gốc"; app không tự làm theo câu trả lời.
+const XA_TXT = { live: "clip của buổi", none: "không buổi nào trong các buổi gợi ý", unsure: "chưa chắc", note: "mô tả" };
+const groupOfLive = (id) => [...(M.list || []), ...(M.afterList || [])].find((g) => (g.streams || []).some((s) => s.id === id));
+function xaHtml(r) {
+  const a = (WEB.xa || {})[r.id];
+  if (!a || !xemOf(r)) return "";
+  const who = a.by === "owner" ? "Chủ kênh (trên web)" : "Người ở Việt Nam";
+  const lives = (a.pick || []).map((id) => { const g = groupOfLive(id), st = (ST.streams || {})[id] || {}, d = g ? g.date : dateOf(st); return `<a data-act="open" data-id="${esc(id)}" title="${esc(st.t || id)}">${d ? fmtDate(d) : esc(id)}</a>`; }).join(", ");
+  const take = a.s === "live" && (a.pick || []).length ? `<a data-act="xaTake" data-id="${esc(r.id)}" title="Ghim clip vào buổi đã chọn">Nhận: ghim vào buổi ${(a.pick || []).length > 1 ? "đã chọn" : "này"}</a>` : a.s === "none" ? `<a data-act="xaTake" data-id="${esc(r.id)}" title="Ghi nhãn Không có buổi gốc">Nhận: Không có buổi gốc</a>` : "";
+  return `<div class="xa-ans"><b>${who} trả lời</b> (${ago(a.at)}): ${esc(XA_TXT[a.s] || a.s)}${lives ? " " + lives : ""}${a.note ? `. Ghi chú: “${esc(a.note)}”` : ""}${take ? " · " + take : ""}</div>`;
+}
 function webSnapshot() {
   const C = M.cal;
   if (!C) return null;
@@ -1498,7 +1534,10 @@ function webSnapshot() {
   for (const x of need) addP(x.key);
   for (const x of dl) addP(x.key);
   // trang web bản cũ (trước bản 7) lưu nguyên lịch công khai, nên chỉ gửi link Drive khi trang đã lên bản 7
-  return { v: 1, dl, drive: ((ST.web || {}).remoteVersion || 0) >= 7 ? M.cfg.driveUrl || "" : "", at: Math.floor(Date.now() / 1000), app: ST.appVersion || "", yt: ytOn(), lastTaken: C.lastTaken, counts: { non: M.needNon || 0, talk: M.needTalk || 0 }, days, need, prog };
+  const rv = (ST.web || {}).remoteVersion || 0;
+  // trang bản 9 trở lên giữ danh sách Cần xem riêng (chỉ người tải và chủ kênh đọc); trang cũ thì không gửi
+  const xem = rv >= 9 ? { xem: xemList() } : {};
+  return { v: 1, ...xem, dl, drive: rv >= 7 ? M.cfg.driveUrl || "" : "", at: Math.floor(Date.now() / 1000), app: ST.appVersion || "", yt: ytOn(), lastTaken: C.lastTaken, counts: { non: M.needNon || 0, talk: M.needTalk || 0 }, days, need, prog };
 }
 // 0.2.33: thẻ Cần tải trên web chỉ có video đang hiện "Cần VPN" trong app, xét từng video (kể cả link thứ hai
 // của một tập). Mục có ít nhất một video như vậy thì lên web, và chỉ các video đó được liệt kê.
@@ -1659,6 +1698,11 @@ async function webSync(pull = true, force = false) {
       }
       if (done.length) await api("/api/web/ack", { ids: done });
       if (r.dl && typeof r.dl === "object" && JSON.stringify(r.dl) !== JSON.stringify(WEB.dl || {})) { WEB.dl = r.dl; if (!applied) renderBg(() => { renderNeed(); renderAfter(); }); }
+      if (r.xa && typeof r.xa === "object" && JSON.stringify(r.xa) !== JSON.stringify(WEB.xa || {})) {
+        const prev = WEB.xa; WEB.xa = r.xa;
+        if (!applied) renderBg(() => renderNeed());
+        if (prev) { const n = Object.keys(r.xa).filter((k) => JSON.stringify(r.xa[k]) !== JSON.stringify((prev || {})[k])).length; if (n) toast(`Có ${n} câu trả lời mới ở thẻ Cần xem trên web: xem trong danh sách Cần soát lại.`, 6000); }
+      }
       if (applied) { renderBg(); toast(`Đã ghi ${applied} thay đổi bạn làm trên web.`, 5000); }
     }
     const snap = webSnapshot();
@@ -2194,6 +2238,34 @@ document.addEventListener("click", async (ev) => {
     render(); toast("Đã đánh dấu clip cần soát lại. Danh sách nằm dưới mục Cần làm.", 4000);
   }
   else if (a === "unreview") { await saveMark("review:" + el.dataset.id, null); render(); }
+  else if (a === "xemOn" || a === "xemOff") {
+    const r = reviewOf(el.dataset.id);
+    if (!r) return;
+    const { s: _s, ...rest } = r;
+    await saveMark("review:" + el.dataset.id, "review", { ...rest, vn: a === "xemOn" });
+    render(); webPushSoon();
+    toast(a === "xemOn" ? "Đã đưa clip lên thẻ Cần xem trên web (vài giây sau)." : "Đã bỏ clip khỏi thẻ Cần xem trên web.", 5000);
+  }
+  else if (a === "xaTake") {
+    const id = el.dataset.id, x = (WEB.xa || {})[id];
+    if (!x) return;
+    if (x.s === "none") {
+      await saveMark("clipx:" + id, "nolive", { at: Math.floor(Date.now() / 1000), note: "Người ở Việt Nam xem: không buổi nào" });
+      await saveMark("review:" + id, null);
+      render(); webPushSoon(); toast("Đã ghi: Không có buổi gốc.", 4000); return;
+    }
+    const days = [];
+    for (const lid of x.pick || []) { const g = groupOfLive(lid), d = g ? g.date : dateOf((ST.streams || {})[lid] || {}); if (d && !days.includes(d)) days.push(d); }
+    if (!days.length) { toast("Không tìm thấy buổi live đã chọn trong dữ liệu.", 5000); return; }
+    for (const d of days) {
+      const prev = (ST.marks || {})[d];
+      const ids = [...new Set([...pinIds(prev && prev.s === "done" ? prev : null), id])];
+      await saveMark(d, "done", { clip: ids[0], clips: ids, note: `Bạn gắn clip theo câu trả lời trên web` });
+    }
+    await saveMark("review:" + id, null);
+    render(); webPushSoon();
+    toast(`Đã ghim clip vào buổi ${days.map(fmtDate).join(", ")}.`, 5000);
+  }
   else if (a === "noClip") {
     const k = "noclip:" + el.dataset.d, prev = ((ST.marks || {})[k] || {}).ids || [];
     await saveMark(k, "no", { ids: [...new Set([...prev, el.dataset.id])].slice(-20) });

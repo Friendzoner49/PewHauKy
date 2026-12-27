@@ -595,3 +595,18 @@ App KHÔNG tải video và KHÔNG xoá tệp nào.
      buổi live gốc không có trong dữ liệu) và "Không phải live của PewPew" (clip từ live của người khác). Clip có
      nhãn không đem đi ghép và không bị nhắc nữa. Dưới mục Cần làm có dòng "clip không đem đi ghép", bấm Xem để
      thấy danh sách và bấm "Bỏ nhãn" khi cần.
+
+39. BẢN 0.3.3: THẺ CẦN XEM TRÊN WEB (NHỜ NGƯỜI Ở VIỆT NAM XEM CLIP BỊ CHẶN)
+   - Clip trong danh sách Cần soát lại mà bạn không xem được (bị chặn ở nước bạn) hiện ở thẻ "Cần xem" trên Lịch
+     trên web. Chỉ người có link người tải và chủ kênh thấy thẻ này; người chỉ có link xem không thấy.
+   - Muốn đưa thêm clip lên: mở danh sách Cần soát lại, bấm "Nhờ người ở Việt Nam xem" ở clip đó. Bấm "Thôi nhờ người
+     ở Việt Nam xem" để bỏ. Clip mà app biết là bị chặn ở nước bạn cũng tự lên thẻ.
+   - Trên thẻ, mỗi clip có video clip và các buổi live gợi ý, bấm vào ảnh là xem ngay trên trang (video không cho xem
+     trên trang thì bấm Mở trên YouTube). Người xem chọn "Là buổi này" (chọn được nhiều buổi), "Không buổi nào" hoặc
+     "Chưa chắc", ghi chú thêm, rồi bấm Gửi. Gửi rồi vẫn sửa được.
+   - Câu trả lời về app sau vài giây, hiện ngay dưới clip trong danh sách Cần soát lại. App không tự làm theo: bạn bấm
+     "Nhận: ghim vào buổi này" (app ghim clip vào buổi đó) hoặc "Nhận: Không có buổi gốc".
+   - Cần tải mã trang mới lên Cloudflare: Cài đặt, Lịch trên web, Mở thư mục tải lên, rồi trên Cloudflare Pages vào
+     dự án của trang, thẻ Deployments, Create a new deployment, chọn Production, kéo thả cả thư mục
+     cloudflare-pages lên, bấm Save and Deploy. Trang chưa lên mã mới thì vẫn
+     chạy như cũ, chỉ chưa có thẻ Cần xem, và app không gửi danh sách này lên trang cũ.
