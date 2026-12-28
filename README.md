@@ -22,7 +22,7 @@ PewHauKy is a remake of VideoReDo, written from scratch in Rust. It keeps the fa
 
 ## What it does
 
-- **Cuts long videos:** mark the start, mark the end, press one key. Preview with a film strip and sound wave, down to a single frame. Move the mouse over the timeline to see the picture at that point.
+- **Cuts long videos:** mark the start, mark the end, press one key. Preview with a film strip and sound wave, down to a single frame. Move the mouse over the timeline to see the picture at that point, drag the two marks, scroll to move and hold Alt while scrolling to zoom.
 - **Joins videos:** put several recordings one after another and export them as one file.
 - **Overlays live chat:** drag and resize a transparent MOV (ProRes 4444), for example one exported from ChatOverlay. The chat is cut together with the video, and its place is remembered for each resolution.
 - **Checks the chat length:** if the chat and the video differ by more than 1 second, the app tells you and does not add it.

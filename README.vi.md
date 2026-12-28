@@ -22,7 +22,7 @@ PewHauKy là bản remake VideoReDo, viết lại từ đầu bằng Rust. App g
 
 ## App làm được gì
 
-- **Cắt video dài:** đánh dấu đầu, đánh dấu cuối, bấm một phím. Xem trước bằng dải ảnh và sóng âm, chính xác tới từng khung. Rê chuột trên thanh thời gian để thấy hình ở chỗ đó.
+- **Cắt video dài:** đánh dấu đầu, đánh dấu cuối, bấm một phím. Xem trước bằng dải ảnh và sóng âm, chính xác tới từng khung. Rê chuột trên thanh thời gian để thấy hình ở chỗ đó, kéo hai mốc bằng chuột, lăn chuột để tiến lùi, giữ Alt rồi lăn để phóng to.
 - **Ghép video:** nối nhiều buổi lại và xuất thành một file.
 - **Đè live chat:** kéo và đổi cỡ file MOV trong suốt (ProRes 4444), ví dụ file xuất từ ChatOverlay. Chat được cắt theo video, và app nhớ vị trí theo từng độ phân giải.
 - **Kiểm tra thời lượng chat:** chat và video lệch nhau quá 1 giây thì app báo lỗi và không thêm.

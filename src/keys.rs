@@ -7,7 +7,7 @@ use eframe::egui::{self, *};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Act { Play, Prev1, Next1, Back1s, Fwd1s, Back5s, Fwd5s, Back1m, Fwd1m, EdgePrev, EdgeNext, Home, End, MarkIn, MarkOut, GoIn, GoOut, Clear, Cut, Trim, Invert, Uncut, ZoomIn, ZoomOut, ZoomFit, ThumbIn, ThumbOut, Slower, Faster, Mute, ToggleChat, Undo, Redo, Open, Join, AddChat, Save, Export, Queue }
+pub enum Act { Play, Prev1, Next1, Back1s, Fwd1s, Back5s, Fwd5s, Back1m, Fwd1m, EdgePrev, EdgeNext, Home, End, MarkIn, MarkOut, GoIn, GoOut, Clear, Cut, Trim, Invert, Uncut, ZoomIn, ZoomOut, ZoomFit, WheelZoom, WheelMove, ThumbIn, ThumbOut, Slower, Faster, Mute, ToggleChat, Undo, Redo, Open, Join, AddChat, Save, Export, Queue }
 pub const GROUPS: [(&str, &[(Act, &str, &str, &str)]); 5] = [
     ("Cắt", &[
         (Act::MarkIn, "dau", "Đánh dấu điểm đầu", "I"), (Act::MarkOut, "cuoi", "Đánh dấu điểm cuối", "O"), (Act::Cut, "cat", "Cắt bỏ đoạn chọn", "X"), (Act::Trim, "giu", "Chỉ giữ đoạn chọn", "T"),
@@ -15,7 +15,8 @@ pub const GROUPS: [(&str, &[(Act, &str, &str, &str)]); 5] = [
         (Act::GoIn, "toi-dau", "Tới điểm đầu", "Shift+I"), (Act::GoOut, "toi-cuoi", "Tới điểm cuối", "Shift+O"), (Act::Undo, "hoan-tac", "Hoàn tác", "Ctrl+Z"), (Act::Redo, "lam-lai", "Làm lại", "Ctrl+Y"),
     ]),
     ("Timeline", &[
-        (Act::ZoomIn, "phong-to", "Phóng to timeline", "="), (Act::ZoomOut, "thu-nho", "Thu nhỏ timeline", "-"), (Act::ZoomFit, "vua", "Hiện cả timeline", "0"),
+        (Act::ZoomIn, "phong-to", "Phóng to timeline", "="), (Act::ZoomOut, "thu-nho", "Thu nhỏ timeline", "-"), (Act::WheelZoom, "lan-phong", "Lăn để phóng to, thu nhỏ", "Alt+Wheel"), (Act::WheelMove, "lan-toi", "Lăn để tiến, lùi", "Wheel"),
+        (Act::ZoomFit, "vua", "Hiện cả timeline", "0"),
         (Act::ThumbIn, "anh-gan", "Ảnh dải phim gần nhau hơn", "]"), (Act::ThumbOut, "anh-xa", "Ảnh dải phim xa nhau hơn", "["),
     ]),
     ("Di chuyển", &[
@@ -36,14 +37,31 @@ fn all() -> impl Iterator<Item = &'static (Act, &'static str, &'static str, &'st
 fn key_name(k: Key) -> String {
     match k { Key::ArrowLeft => "Left".into(), Key::ArrowRight => "Right".into(), Key::ArrowUp => "Up".into(), Key::ArrowDown => "Down".into(), Key::Equals => "=".into(), Key::Minus => "-".into(), Key::OpenBracket => "[".into(), Key::CloseBracket => "]".into(), Key::Comma => ",".into(), Key::Period => ".".into(), k => k.name().into() }
 }
-fn show(s: &str) -> String { s.split('+').map(|p| match p { "Left" => "←", "Right" => "→", "Up" => "↑", "Down" => "↓", "Escape" => "Esc", "Space" => t!("Phím cách"), p => p }).collect::<Vec<_>>().join(" + ") }
-fn combo(m: Modifiers, k: Key) -> String {
+fn show(s: &str) -> String { s.split('+').map(|p| match p { "Left" => "←", "Right" => "→", "Up" => "↑", "Down" => "↓", "Escape" => "Esc", "Space" => t!("Phím cách"), "Wheel" => t!("lăn chuột"), p => p }).collect::<Vec<_>>().join(" + ") }
+fn combo(m: Modifiers, k: Key) -> String { mods(m) + &key_name(k) }
+fn mods(m: Modifiers) -> String {
     let mut s = String::new();
     if m.command || m.ctrl { s += "Ctrl+"; }
     if m.alt { s += "Alt+"; }
     if m.shift { s += "Shift+"; }
-    s + &key_name(k)
+    s
 }
+/// Lần lăn chuột trong khung vẽ này: phím giữ kèm và số nấc, lăn lên là số dương.
+fn rolled(ctx: &egui::Context) -> Option<(String, f32)> {
+    ctx.input(|i| i.events.iter().filter_map(|e| match e {
+        Event::MouseWheel { unit, delta, modifiers } => {
+            let d = if delta.y.abs() >= delta.x.abs() { delta.y } else { delta.x };
+            Some((mods(*modifiers) + "Wheel", match unit { MouseWheelUnit::Point => d / 40.0, MouseWheelUnit::Line => d, MouseWheelUnit::Page => d * 5.0 }))
+        }
+        _ => None,
+    }).filter(|x| x.1 != 0.0).reduce(|a, b| (b.0, a.1 + b.1)))
+}
+/// lăn chuột trên timeline đang ứng với việc gì, theo bảng phím tắt
+pub fn wheel(a: &App, ctx: &egui::Context) -> Option<(Act, f32)> {
+    let (k, n) = rolled(ctx)?;
+    all().find(|x| is_wheel(x.1) && bound(&a.set.keys, x.1, x.3) == k).map(|x| (x.0, n))
+}
+fn is_wheel(id: &str) -> bool { id.starts_with("lan-") }
 pub fn bound<'a>(set: &'a BTreeMap<String, String>, id: &str, def: &'a str) -> &'a str { set.get(id).map(|s| s.as_str()).unwrap_or(def) }
 /// phím đang gán cho một thao tác, để ghi trong menu và lời nhắc
 pub fn hint(a: &App, act: Act) -> String { all().find(|x| x.0 == act).map(|x| show(bound(&a.set.keys, x.1, x.3))).unwrap_or_default() }
@@ -66,11 +84,17 @@ pub fn pressed(a: &App, ctx: &egui::Context) -> Vec<Act> {
 pub fn dialog(a: &mut App, ctx: &egui::Context) {
     // đang chờ phím mới
     if let Some(id) = a.key_wait.clone() {
+        let by_wheel = is_wheel(&id);
+        let roll = rolled(ctx);
         let got = ctx.input_mut(|i| {
             let k = i.events.iter().find_map(|e| match e { Event::Key { key, pressed: true, modifiers, .. } => Some(combo(*modifiers, *key)), _ => None });
             i.events.retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_)));
+            // ô dành cho chuột thì chờ lăn chuột, và bảng không cuộn theo cú lăn đó
+            if by_wheel { i.smooth_scroll_delta = Vec2::ZERO; i.raw_scroll_delta = Vec2::ZERO; }
             k
         });
+        if by_wheel && got.as_deref() == Some("Escape") { a.key_wait = None; }
+        let got = if by_wheel { roll.map(|r| r.0) } else { got };
         if let Some(k) = got {
             a.key_wait = None;
             // phím này đang thuộc thao tác khác thì gỡ khỏi thao tác đó và nói rõ
@@ -83,7 +107,7 @@ pub fn dialog(a: &mut App, ctx: &egui::Context) {
     }
     let mut close = false;
     crate::dialogs::win(ctx, t!("Phím tắt"), 640.0, |ui| {
-        ui.label(RichText::new(match &a.key_wait { Some(_) => t!("Bấm phím mới. Dùng kèm Ctrl, Shift, Alt được."), None => t!("Bấm vào ô phím để đổi. Chuột phải để gỡ phím.") }).color(th().dim));
+        ui.label(RichText::new(match &a.key_wait { Some(k) if is_wheel(k) => t!("Giữ phím muốn dùng kèm rồi lăn chuột ngay ở đây. Không giữ phím nào cũng được."), Some(_) => t!("Bấm phím mới. Dùng kèm Ctrl, Shift, Alt được."), None => t!("Bấm vào ô phím để đổi. Chuột phải để gỡ phím.") }).color(th().dim));
         if let Some(n) = &a.key_note { ui.colored_label(th().warn, n); }
         ScrollArea::vertical().max_height((ctx.screen_rect().height() - 260.0).clamp(240.0, 560.0)).auto_shrink([false, true]).show(ui, |ui| {
             for (g, v) in GROUPS {
@@ -94,7 +118,7 @@ pub fn dialog(a: &mut App, ctx: &egui::Context) {
                         ui.allocate_ui_with_layout(vec2(192.0, 24.0), Layout::left_to_right(Align::Center), |ui| { ui.set_min_width(192.0); ui.label(tr(name)); });
                         let k = bound(&a.set.keys, id, def).to_string();
                         let wait = a.key_wait.as_deref() == Some(id);
-                        let t = if wait { t!("bấm phím…").into() } else if k.is_empty() { t!("chưa đặt").into() } else { show(&k) };
+                        let t = if wait { if is_wheel(id) { t!("lăn chuột…").into() } else { t!("bấm phím…").into() } } else if k.is_empty() { t!("chưa đặt").into() } else { show(&k) };
                         let mut b = Button::new(if wait { bold(t).color(Color32::WHITE) } else if k.is_empty() { RichText::new(t).color(th().dim) } else { bold(t) }).min_size(vec2(100.0, 24.0));
                         if wait { b = b.fill(th().acc); }
                         let r = ui.add(b).tip(t!("Bấm để đổi phím, chuột phải để gỡ phím"));
@@ -105,7 +129,7 @@ pub fn dialog(a: &mut App, ctx: &egui::Context) {
                 });
             }
         });
-        ui.label(RichText::new(t!("Chuột: lăn trên thanh xanh để phóng to, kéo chuột phải để trượt, lăn trên dải phim để đổi khoảng cách ảnh. Giữ Alt khi kéo chat để không hút vào mép.")).small().color(th().dim));
+        ui.label(RichText::new(t!("Chuột: kéo hai mốc trên thanh thời gian để đổi đoạn chọn, kéo chuột phải để trượt khi đang phóng to. Lăn chuột dùng được cả trên dải phim. Giữ Alt khi kéo chat để không hút vào mép.")).small().color(th().dim));
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.add(crate::dialogs::main_btn(t!("Xong"))).tip(t!("Đóng bảng này (Esc)")).clicked() || (a.key_wait.is_none() && ui.input(|i| i.key_pressed(Key::Escape))) { close = true; }
@@ -126,6 +150,6 @@ mod tests {
         assert_eq!(combo(Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowLeft), "Ctrl+Shift+Left");
         // mọi phím mặc định đều là tên mà app tự sinh ra được
         let names: Vec<String> = Key::ALL.iter().map(|k| key_name(*k)).collect();
-        for x in all() { if !x.3.is_empty() { assert!(names.iter().any(|n| n == x.3.rsplit('+').next().unwrap()), "{}", x.3); } }
+        for x in all() { if is_wheel(x.1) { assert!(x.3.ends_with("Wheel")); } else if !x.3.is_empty() { assert!(names.iter().any(|n| n == x.3.rsplit('+').next().unwrap()), "{}", x.3); } }
     }
 }

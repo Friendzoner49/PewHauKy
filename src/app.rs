@@ -131,6 +131,18 @@ pub struct App {
     pub sel_chat: Option<usize>,
     pub zoom: Option<(f64, f64)>,
     pub jog: Option<(i64, f32)>,
+    /// đang phát thì bị kéo hoặc lăn chuột tạm dừng, xong sẽ phát tiếp
+    pub resume: bool,
+    /// mốc vừa kéo xong, chờ khung hình ở đó hiện ra để đặt mốc vào đúng đầu khung
+    pub snap: Option<u8>,
+    /// lần lăn chuột gần nhất, ngừng lăn một chút thì mới tua đúng khung và phát tiếp
+    pub settle: Option<Instant>,
+    /// con trỏ ở lần vẽ thanh thời gian trước, để khung nhìn theo khi con trỏ nhảy đi nơi khác
+    pub view_at: i64,
+    /// hai mốc do app đặt khi bỏ một vết cắt, không tính là người dùng đã chọn
+    pub auto_sel: Option<(i64, i64)>,
+    /// đang hỏi vì xuất cả video trong khi hai mốc đã đặt
+    pub ask_sel: bool,
     pub place_dirty: Option<usize>,
     pub drag_chat: Option<(u8, Chat, Pos2)>,
     pub tx: Sender<Ev>,
@@ -175,6 +187,8 @@ pub struct App {
 }
 
 pub const STEPS: [(i64, &str); 9] = [(0, "từng khung"), (500_000, "0,5 giây"), (1_000_000, "1 giây"), (5_000_000, "5 giây"), (10_000_000, "10 giây"), (30_000_000, "30 giây"), (60_000_000, "1 phút"), (300_000_000, "5 phút"), (900_000_000, "15 phút")];
+/// ngừng lăn chuột chừng này thì coi là lăn xong
+const ROLL_MS: u64 = 220;
 const VIDEO_EXT: [&str; 10] = ["mp4", "mov", "mkv", "webm", "avi", "ts", "m4v", "flv", "mts", "m2ts"];
 
 impl App {
@@ -190,7 +204,7 @@ impl App {
         let tt = crate::tt::Tt::new(&ctx, &set.tt_dir);
         let mut a = App {
             player: Player::new(wake.clone(), out.clone()), out, thumbs: Thumbs::new(wake.clone(), crate::thumbs::TH, 900), peek: Thumbs::new(wake.clone(), crate::thumbs::TH_BIG, 150), peek_tex: None, wave: Wave::new(wake), gl: Default::default(), ctx, pr: Project::default(), undo: vec![], redo: vec![], set,
-            chatviews: HashMap::new(), chat_tex: HashMap::new(), thumb_tex: HashMap::new(), frame_no: 0, loaded: None, cur: 0, pic: None, speed: 1.0, tab: Tab::Edit, side: Side::Cuts, sel_cut: None, sel_chat: None, zoom: None, jog: None, place_dirty: None, drag_chat: None,
+            chatviews: HashMap::new(), chat_tex: HashMap::new(), thumb_tex: HashMap::new(), frame_no: 0, loaded: None, cur: 0, pic: None, speed: 1.0, tab: Tab::Edit, side: Side::Cuts, sel_cut: None, sel_chat: None, zoom: None, jog: None, resume: false, snap: None, settle: None, view_at: 0, auto_sel: None, ask_sel: false, place_dirty: None, drag_chat: None,
             tx, rx, picking: false, loading: 0, found: vec![], msg: None, toast: None, hw: None, show_export: false, drives: vec![], pick_at: None, out_path: String::new(), overwrite_ok: None, q: Default::default(), show_queue: false, added: None, queued_sig: String::new(), add: Add::Join, ask_add: false, show_settings: false, show_help: false, show_update: false, fail_new: false, title: String::new(), logo: None, key_wait: None, key_note: None, tc_edit: None, off_edit: None,
             saved_sig: String::new(), last_auto: Instant::now(), file_sig: String::new(), confirm_close: false, confirm_new: None, closing: false, tt, relink: None,
         };
@@ -522,6 +536,7 @@ impl App {
         self.off_edit = None;
         let (cur, info) = self.pr.clip().map(|c| (c.cursor, Some(c.info.clone()))).unwrap_or((0, None));
         self.cur = cur;
+        (self.resume, self.settle, self.snap, self.view_at) = (false, None, None, cur);
         self.pic = None;
         self.player.load(want.clone(), info.as_ref().map(|i| i.ach > 0).unwrap_or(false), cur);
         self.thumbs.load(want.clone());
@@ -538,7 +553,25 @@ impl App {
         if self.pr.clip().is_none() { return; }
         let t = t.clamp(0, (self.dur() - (self.fus() * 0.5) as i64).max(0));
         self.cur = t;
+        if !scrub { (self.resume, self.settle) = (false, None); }
         self.player.seek(t, scrub);
+    }
+    /// đang phát, tính cả lúc tạm dừng để kéo hoặc lăn chuột
+    pub fn playing(&self) -> bool { self.resume || self.player.playing() }
+    pub fn pause(&mut self) { (self.resume, self.settle) = (false, None); self.player.pause(); }
+    fn start(&mut self) { let p = self.play_plan(self.cur); self.player.play(p, self.speed); }
+    /// bấm vào một chỗ trên timeline: đang phát thì phát tiếp từ đó, đang dừng thì vẫn dừng
+    pub fn go(&mut self, t: i64) { let on = self.playing(); self.seek(t, false); if on { self.start(); } }
+    /// kéo hoặc lăn chuột: hình chạy theo tay, gọi land() khi xong
+    pub fn glide(&mut self, t: i64) { self.resume = self.playing(); self.seek(t, true); }
+    pub fn land(&mut self) { let t = self.cur; self.go(t); }
+    /// lăn chuột: tiến hoặc lùi một khoảng, ngừng lăn thì tự land()
+    pub fn roll(&mut self, by: f64) {
+        let f = self.fus();
+        let by = if by.abs() < f { f * by.signum() } else { by };
+        self.glide(self.cur + by.round() as i64);
+        self.settle = Some(Instant::now());
+        self.ctx.request_repaint_after(std::time::Duration::from_millis(ROLL_MS));
     }
     pub fn step(&mut self, n: i64) {
         let t = match &self.pic {
@@ -561,18 +594,18 @@ impl App {
         c.keeps().into_iter().filter(|k| k.1 > from + 1000).map(|k| (k.0.max(from), k.1)).collect()
     }
     pub fn toggle_play(&mut self) {
-        if self.player.playing() { self.player.pause(); return; }
+        if self.playing() { self.pause(); return; }
         if self.pr.clip().is_none() { return; }
         if self.cur >= self.dur() - 2 * self.fus() as i64 { self.seek(0, false); }
-        let p = self.play_plan(self.cur);
-        self.player.play(p, self.speed);
+        self.start();
     }
     /// danh sách cắt đổi khi đang phát: phát tiếp theo danh sách mới
-    pub fn replan(&mut self) { if self.player.playing() { let p = self.play_plan(self.cur); self.player.play(p, self.speed); } }
+    pub fn replan(&mut self) { if self.player.playing() { self.start(); } }
 
     // ------------------------------------------------------------ cắt
     pub fn mark(&mut self, start: bool) {
-        let (cur, end) = (self.cur, self.cur + self.fus() as i64 >= self.dur());
+        // khung đầu tiên của file có thể không bắt đầu đúng ở 0
+        let (cur, end) = (if self.cur < self.fus() as i64 { 0 } else { self.cur }, self.cur + self.fus() as i64 >= self.dur());
         let d = self.dur();
         let Some(c) = self.pr.clip_mut() else { return };
         if start {
@@ -602,7 +635,7 @@ impl App {
     }
     pub fn remove_cut(&mut self, i: usize) {
         self.push_undo();
-        if let Some(c) = self.pr.clip_mut() { if i < c.cuts.len() { let k = c.cuts.remove(i); c.sel = (Some(k.0), Some(k.1)); } }
+        if let Some(c) = self.pr.clip_mut() { if i < c.cuts.len() { let k = c.cuts.remove(i); c.sel = (Some(k.0), Some(k.1)); self.auto_sel = Some(k); } }
         self.sel_cut = None;
         self.replan();
     }
@@ -634,7 +667,7 @@ impl App {
         let a = self.auto_kbps();
         match self.pr.export.rate_mode.as_str() { "small" => a * 7 / 10, "high" => a * 3 / 2, "custom" => self.pr.export.custom_kbps.clamp(300, 200_000), _ => a }
     }
-    pub fn export_out_dur(&self) -> i64 { if self.pr.export.only_sel { self.pr.clip().and_then(|c| c.selection()).map(|s| s.1 - s.0).unwrap_or(0) } else { self.pr.out_dur() } }
+    pub fn export_out_dur(&self) -> i64 { if self.pr.export.only_sel { self.pr.clip().map(|c| c.chosen().iter().map(|k| k.1 - k.0).sum()).unwrap_or(0) } else { self.pr.out_dur() } }
     /// Dung lượng file xuất ước tính (byte), có tính phần được giữ nguyên hình gốc.
     pub fn est_bytes(&self) -> f64 {
         let e = &self.pr.export;
@@ -642,7 +675,7 @@ impl App {
         let k = self.kbps() as f64;
         let mut b = 0.0;
         for (i, c) in self.pr.clips.iter().enumerate() {
-            let keeps = if e.only_sel { if i != self.pr.active { continue; } c.selection().into_iter().collect() } else { c.keeps() };
+            let keeps = if e.only_sel { if i != self.pr.active { continue; } c.chosen() } else { c.keeps() };
             let m = &c.info;
             let same = e.smart && m.vcodec == e.codec && m.pix == "yuv420p" && m.cfr && (m.w as i32, m.h as i32) == (w, h) && (m.fps() - n as f64 / d as f64).abs() < 0.002;
             for (x, y) in keeps {
@@ -656,7 +689,7 @@ impl App {
     pub fn open_export(&mut self) {
         self.drives = drives();
         if self.pr.clips.is_empty() { self.say(t!("Hãy mở video trước.")); return; }
-        self.player.pause();
+        self.pause();
         let c = &self.pr.clips[0];
         let ext = self.pr.export.container.clone();
         let dir = self.set.out_dir.clone().filter(|d| d.is_dir()).or_else(|| Path::new(&c.path).parent().map(|p| p.to_path_buf())).unwrap_or_default();
@@ -668,6 +701,19 @@ impl App {
         self.overwrite_ok = None;
         if self.pr.clip().and_then(|c| c.selection()).is_none() { self.pr.export.only_sel = false; }
         self.show_export = true;
+        self.ask_sel = false;
+    }
+    /// các video có hai mốc đã đặt mà lần xuất này không dùng tới
+    pub fn unused_marks(&self) -> Vec<usize> {
+        if self.pr.export.only_sel { return vec![]; }
+        self.pr.clips.iter().enumerate().filter(|(_, c)| c.marks_unused() && c.selection() != self.auto_sel).map(|x| x.0).collect()
+    }
+    /// chỉ xuất phần giữa hai mốc: một video thì tick giúp, ghép nhiều video thì cắt bỏ phần ngoài mốc của từng video
+    pub fn use_marks(&mut self) {
+        if self.pr.clips.len() == 1 { self.pr.export.only_sel = true; return; }
+        let v = self.unused_marks();
+        self.push_undo();
+        for i in v { let c = &mut self.pr.clips[i]; if let Some((a, b)) = c.selection() { c.trim_outside(a, b); c.sel = (None, None); } }
     }
     pub fn encoder_name(&self) -> Option<String> {
         let h = self.hw.as_ref()?;
@@ -682,7 +728,7 @@ impl App {
         let mut clips = vec![];
         let e = &self.pr.export;
         for (i, c) in self.pr.clips.iter().enumerate() {
-            let keeps = if e.only_sel { if i != self.pr.active { continue; } c.selection().into_iter().collect() } else { c.keeps() };
+            let keeps = if e.only_sel { if i != self.pr.active { continue; } c.chosen() } else { c.keeps() };
             if keeps.is_empty() { continue; }
             if !Path::new(&c.path).is_file() { return Err(t!("Không thấy file {}", c.path)); }
             for x in c.chats.iter().filter(|x| x.on) { if !Path::new(&x.path).is_file() { return Err(t!("Không thấy file chat {}", x.path)); } }
@@ -754,6 +800,7 @@ impl App {
             Act::ZoomIn => self.zoom_by(0.6),
             Act::ZoomOut => self.zoom_by(1.0 / 0.6),
             Act::ZoomFit => self.zoom = None,
+            Act::WheelZoom | Act::WheelMove => {}
             Act::ThumbIn => self.set.step = self.set.step.saturating_sub(1),
             Act::ThumbOut => self.set.step = (self.set.step + 1).min(STEPS.len() - 1),
             Act::Slower | Act::Faster => {
@@ -791,7 +838,7 @@ impl App {
         let s = (c - f * w).clamp(0.0, d - w);
         self.zoom = if w >= d * 0.999 { None } else { Some((s, s + w)) };
     }
-    pub fn modal(&self) -> bool { self.show_export || self.msg.is_some() || !self.found.is_empty() || self.show_settings || self.show_help || self.confirm_close || self.confirm_new.is_some() || self.show_queue || self.show_update || self.added.is_some() || self.tt.hoi.is_some() }
+    pub fn modal(&self) -> bool { self.show_export || self.ask_sel || self.msg.is_some() || !self.found.is_empty() || self.show_settings || self.show_help || self.confirm_close || self.confirm_new.is_some() || self.show_queue || self.show_update || self.added.is_some() || self.tt.hoi.is_some() }
     /// file thả vào cửa sổ, hoặc mở app cùng file. Phụ đề thả vào đâu trong app cũng thành nguồn làm timeline.
     fn tha(&mut self, mut f: Vec<PathBuf>, add: Add) {
         if let Some(i) = f.iter().position(|p| crate::tt::la_phu_de(p)) {
@@ -801,7 +848,7 @@ impl App {
         }
         if let Some(p) = f.iter().find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("pewhauky")).unwrap_or(false)) { let p = p.to_string_lossy().into_owned(); self.open_project(&p); } else if !f.is_empty() { self.import(f, add); }
     }
-    pub fn open_tt(&mut self) { self.tab = Tab::Timeline; self.player.pause(); self.tt.reload(); }
+    pub fn open_tt(&mut self) { self.tab = Tab::Timeline; self.pause(); self.tt.reload(); }
 }
 /// Chat phải dài bằng video (cho lệch 1 giây vì làm tròn), nếu không trả về lời giải thích
 pub fn mismatch(v: &MediaInfo, c: &MediaInfo) -> Option<String> {
@@ -829,9 +876,17 @@ impl eframe::App for App {
         if !drop.is_empty() { self.tha(drop, Add::Ask); }
         self.keys(ctx);
         let (pic, ended) = self.player.tick();
-        if self.player.playing() || ended { if let Some(p) = &pic { self.cur = p.us; } ctx.request_repaint(); }
+        if self.settle.map(|t| t.elapsed().as_millis() as u64 >= ROLL_MS).unwrap_or(false) { self.land(); }
+        if (self.player.playing() && self.player.started()) || ended { if let Some(p) = &pic { self.cur = p.us; } }
+        if self.player.playing() || ended { ctx.request_repaint(); }
         // dừng lại thì con trỏ là đúng thời điểm của khung đang hiện, nên cắt trúng khung đang thấy
         if let Some(p) = pic.as_ref().filter(|_| !self.player.playing() && !self.player.busy() && self.jog.is_none()) { if (p.us - self.cur).abs() <= p.dur { self.cur = p.us; } }
+        if let (Some(k), Some(p)) = (self.snap, &pic) {
+            if let Some(c) = self.pr.clip_mut() {
+                let m = if k == 0 { &mut c.sel.0 } else { &mut c.sel.1 };
+                match m { Some(t) => if *t > p.us && *t < p.us + p.dur { *t = p.us; self.snap = None; }, None => self.snap = None }
+            }
+        }
         if pic.is_some() { self.pic = pic; }
         self.wave.near(self.cur);
         self.wave.pause(self.player.playing());

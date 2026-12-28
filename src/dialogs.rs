@@ -20,7 +20,7 @@ fn mbps(k: u32) -> String { format!("{:.1}", k as f64 / 1000.0).trim_end_matches
 
 pub fn draw(a: &mut App, ctx: &egui::Context) {
     if !a.found.is_empty() { found(a, ctx); }
-    if a.show_export { export(a, ctx); }
+    if a.ask_sel { unused(a, ctx); } else if a.show_export { export(a, ctx); }
     if a.show_settings { settings(a, ctx); }
     if a.show_help { crate::keys::dialog(a, ctx); }
     if a.show_queue { queue(a, ctx); }
@@ -196,6 +196,7 @@ fn export(a: &mut App, ctx: &egui::Context) {
         if chats && e.smart { ui.label(RichText::new(t!("Đoạn có chat thì luôn phải mã hóa lại.")).small().color(th().dim)); }
         let sel = a.pr.clip().and_then(|c| c.selection()).is_some();
         if sel { check(ui, true, &mut a.pr.export.only_sel, t!("Chỉ xuất đoạn đang đánh dấu")).tip(t!("Chỉ xuất phần nằm giữa hai điểm đánh dấu")); } else { a.pr.export.only_sel = false; }
+        if sel && !a.unused_marks().is_empty() { ui.label(RichText::new(t!("Chưa tick ô này nên phần nằm ngoài hai mốc vẫn được xuất.")).small().color(th().warn)); }
         ui.add_space(4.0);
         let dur = a.export_out_dur();
         let size = a.est_bytes();
@@ -236,8 +237,39 @@ fn export(a: &mut App, ctx: &egui::Context) {
             if ui.add(btn(t!("Đóng"))).tip(t!("Đóng bảng này (Esc)")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) { close = true; }
         });
     });
-    if go { a.enqueue(); }
+    // hai mốc đã đặt mà không dùng tới thì hỏi lại, tránh xuất nhầm cả buổi
+    if go { if a.unused_marks().is_empty() { a.enqueue(); } else { a.ask_sel = true; } }
     if close { a.show_export = false; }
+}
+/// Hỏi lại khi hai mốc đã đặt mà chưa chọn chỉ xuất phần giữa hai mốc.
+fn unused(a: &mut App, ctx: &egui::Context) {
+    let v = a.unused_marks();
+    if v.is_empty() { a.ask_sel = false; return; }
+    let one = a.pr.clips.len() == 1;
+    let mut act = 0;
+    win(ctx, t!("Bạn chưa dùng hai mốc đã chọn"), 520.0, |ui| {
+        ui.label(if one { t!("Bạn đã chọn một đoạn bằng hai mốc nhưng chưa tick \"Chỉ xuất đoạn đang đánh dấu\".") } else { t!("Các video này đã có hai mốc nhưng phần ngoài mốc vẫn được xuất:") });
+        ui.add_space(4.0);
+        egui::Frame::new().fill(th().soft).corner_radius(9).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ScrollArea::vertical().max_height(180.0).show(ui, |ui| for i in &v {
+                let c = &a.pr.clips[*i];
+                let (s, e) = c.marks();
+                if !one { ui.label(bold(short(&c.name(), 58))); }
+                ui.label(t!("Giữa hai mốc: {} đến {}, dài {}", tc(s, c.info.fps()), tc(e, c.info.fps()), hms(c.chosen().iter().map(|k| k.1 - k.0).sum())));
+            });
+            if one { ui.label(t!("Nếu xuất hết thì file dài {}", hms(a.pr.out_dur()))); }
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let (y, n) = if one { (t!("Chỉ xuất đoạn đã chọn"), t!("Xuất cả video")) } else { (t!("Chỉ giữ phần giữa hai mốc"), t!("Xuất hết")) };
+            if ui.add(main_btn(y)).tip(if one { t!("Tick giúp bạn rồi xuất phần giữa hai mốc (Enter)") } else { t!("Cắt bỏ phần ngoài hai mốc ở các video này rồi xuất, hoàn tác được (Enter)") }).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) { act = 1; }
+            if ui.add(btn(n)).tip(t!("Bỏ qua hai mốc và xuất tất cả phần chưa cắt")).clicked() { act = 2; }
+            if ui.add(btn(t!("Quay lại"))).tip(t!("Về bảng xuất video, chưa xuất gì (Esc)")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) { act = 3; }
+        });
+    });
+    if act > 0 { a.ask_sel = false; }
+    match act { 1 => { a.use_marks(); a.enqueue(); } 2 => a.enqueue(), _ => {} }
 }
 fn queue(a: &mut App, ctx: &egui::Context) {
     let red = th().bad;

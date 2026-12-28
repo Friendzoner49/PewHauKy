@@ -142,7 +142,7 @@ impl App {
         self.added = Some((file_name(&it.job.out), self.queue_live()));
         self.q.items.push(it);
         self.queued_sig = self.sig();
-        self.player.pause();
+        self.pause();
         self.show_export = false;
         self.queue_save();
     }

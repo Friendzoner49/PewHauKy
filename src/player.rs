@@ -29,6 +29,8 @@ struct St {
     quit: bool,
     busy: bool,
     late: u32,
+    /// đã hiện khung đầu tiên kể từ lúc bấm phát
+    shown: bool,
 }
 struct Sh { m: Mutex<St>, cv: Condvar, wake: Wake, out: Arc<AudioOut> }
 pub struct Player { s: Arc<Sh> }
@@ -84,6 +86,7 @@ impl Player {
         g.clock0 = None;
         g.target = None;
         g.late = 0;
+        g.shown = false;
         self.s.out.reset();
         self.s.cv.notify_all();
     }
@@ -94,11 +97,13 @@ impl Player {
         g.playing = false;
         g.queue.clear();
         self.s.out.reset();
-        let at = g.cur.as_ref().map(|c| c.us);
-        g.target = at;
+        // dừng trước khi hình kịp lên thì đứng ở chỗ vừa bấm phát, không về khung cũ
+        g.target = if g.shown { g.cur.as_ref().map(|c| c.us) } else { g.plan.first().map(|p| p.0) };
         self.s.cv.notify_all();
     }
     pub fn playing(&self) -> bool { self.s.m.lock().unwrap().playing }
+    /// khung đang hiện là của lần phát này, không phải khung cũ còn sót lại sau khi nhảy chỗ
+    pub fn started(&self) -> bool { self.s.m.lock().unwrap().shown }
     pub fn busy(&self) -> bool { let g = self.s.m.lock().unwrap(); g.busy || g.target.is_some() }
     pub fn error(&self) -> Option<String> { self.s.m.lock().unwrap().err.clone() }
     pub fn hw(&self) -> &'static str { self.s.m.lock().unwrap().hw }
@@ -114,6 +119,7 @@ impl Player {
                 let (_, p) = g.queue.pop_front().unwrap();
                 g.cur = Some(p);
                 pop = true;
+                g.shown = true;
             }
             if pop { self.s.cv.notify_all(); }
             let total: i64 = g.plan.iter().map(|p| p.1 - p.0).sum();

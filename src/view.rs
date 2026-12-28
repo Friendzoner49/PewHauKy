@@ -692,10 +692,14 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
     let resp = ui.interact(r, ui.id().with("dai"), Sense::click());
     let Some(c) = a.pr.clip().cloned() else { return };
     if resp.hovered() {
-        let d = ui.ctx().input(|i| i.raw_scroll_delta.y);
-        if d > 0.0 && a.set.step > 0 { a.set.step -= 1; } else if d < 0.0 && a.set.step + 1 < STEPS.len() { a.set.step += 1; }
+        match crate::keys::wheel(a, ui.ctx()) {
+            Some((Act::WheelZoom, d)) => if d > 0.0 && a.set.step > 0 { a.set.step -= 1; } else if d < 0.0 && a.set.step + 1 < STEPS.len() { a.set.step += 1; },
+            // mỗi nấc đi một ảnh
+            Some((_, d)) => { let s = STEPS[a.set.step.min(STEPS.len() - 1)].0 as f64; a.roll(-d as f64 * s.max(a.fus())); }
+            None => {}
+        }
     }
-    let playing = a.player.playing();
+    let playing = a.playing();
     let fd = a.fus();
     let mut step = STEPS[a.set.step.min(STEPS.len() - 1)].0;
     if playing { step = step.max(1_000_000); }
@@ -735,7 +739,7 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
         p.text(pos2(q.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, &tc(t, a.fps())[if dur < 3_600_000_000 { 3 } else { 1 }..], FontId::proportional(12.0), if k == 0 { Color32::WHITE } else { Color32::from_gray(0x9a) });
     }
     if a.thumb_tex.len() > 160 { let f = a.frame_no; a.thumb_tex.retain(|_, v| v.2 + 3 >= f); }
-    if resp.clicked() { if let Some(q) = resp.interact_pointer_pos() { let k = ((q.x - r.center().x) / (tw + 2.0)).round() as i64; let t = at(k); if t >= 0 && t < dur { a.seek(t, false); } } }
+    if resp.clicked() { if let Some(q) = resp.interact_pointer_pos() { let k = ((q.x - r.center().x) / (tw + 2.0)).round() as i64; let t = at(k); if t >= 0 && t < dur { a.go(t); } } }
     // chọn khoảng cách giữa hai ảnh
     let lab = t!("Mỗi ảnh: {}", tr(STEPS[a.set.step].1));
     let g = ui.painter().layout_no_wrap(lab, FontId::proportional(12.0), Color32::from_gray(0xe4));
@@ -744,7 +748,7 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
     ui.painter().galley(q.min + vec2(24.0, 2.0), g, Color32::WHITE);
     for (rx, d, s) in [(q.left() + 11.0, -1i32, "−"), (q.right() - 11.0, 1, "+")] {
         let b = Rect::from_center_size(pos2(rx, q.center().y), vec2(20.0, q.height()));
-        let e = ui.interact(b, ui.id().with(("buoc", d)), Sense::click()).tip(if d < 0 { kt(a, Act::ThumbIn, t!("Ảnh dải phim gần nhau hơn, lăn chuột trên dải phim cũng được")) } else { kt(a, Act::ThumbOut, t!("Ảnh dải phim xa nhau hơn, lăn chuột trên dải phim cũng được")) });
+        let e = ui.interact(b, ui.id().with(("buoc", d)), Sense::click()).tip({ let w = hint(a, Act::WheelZoom); let s = if d < 0 { kt(a, Act::ThumbIn, t!("Ảnh dải phim gần nhau hơn")) } else { kt(a, Act::ThumbOut, t!("Ảnh dải phim xa nhau hơn")) }; if w.is_empty() { s } else { format!("{s}\n{}", t!("Hoặc {} trên dải phim", w)) } });
         ui.painter().text(b.center(), Align2::CENTER_CENTER, s, FontId::proportional(14.0), if e.hovered() { Color32::WHITE } else { Color32::from_gray(0xc0) });
         if e.clicked() { a.set.step = (a.set.step as i32 + d).clamp(0, STEPS.len() as i32 - 1) as usize; }
     }
@@ -779,7 +783,7 @@ fn controls(a: &mut App, ui: &mut Ui) {
     let tr = Rect::from_center_size(pos2(cx, y), vec2(132.0, 27.0));
     let mut s = a.tc_edit.clone().unwrap_or_else(|| tc(a.cur, fps));
     let r = ui.put(tr, TextEdit::singleline(&mut s).font(bfont(17.0)).horizontal_align(Align::Center).vertical_align(Align::Center).interactive(has));
-    if r.gained_focus() { a.tc_edit = Some(s.clone()); a.player.pause(); } else if r.has_focus() { a.tc_edit = Some(s.clone()); }
+    if r.gained_focus() { a.tc_edit = Some(s.clone()); a.pause(); } else if r.has_focus() { a.tc_edit = Some(s.clone()); }
     if r.lost_focus() { if ui.input(|i| i.key_pressed(Key::Enter)) { if let Some(t) = parse_tc(&s, fps) { a.seek(t, false); } } a.tc_edit = None; }
     r.tip(t!("Bấm để gõ giờ rồi Enter"));
     // thanh lắc: kéo lệch càng xa thì tua càng nhanh
@@ -807,7 +811,7 @@ fn controls(a: &mut App, ui: &mut Ui) {
     for (x, ic, tip, d) in [(-132.0, Ic::Rew2, t!("Lùi 1 phút"), Act::Back1m), (-88.0, Ic::Rew, t!("Lùi 5 giây"), Act::Back5s), (88.0, Ic::Fwd, t!("Tới 5 giây"), Act::Fwd5s), (132.0, Ic::Fwd2, t!("Tới 1 phút"), Act::Fwd1m)] { if bt(ui, cx + x, ic, false, has, &kt(a, d, tip)) { a.act(d); } }
     if bt(ui, cx - 45.0, Ic::Prev1, false, has, &kt(a, Act::Prev1, t!("Lùi 1 khung"))) { a.step(-1); }
     if bt(ui, cx + 45.0, Ic::Next1, false, has, &kt(a, Act::Next1, t!("Tới 1 khung"))) { a.step(1); }
-    if bt(ui, cx, if a.player.playing() { Ic::Pause } else { Ic::Play }, true, has, &kt(a, Act::Play, t!("Phát / dừng"))) { a.toggle_play(); }
+    if bt(ui, cx, if a.playing() { Ic::Pause } else { Ic::Play }, true, has, &kt(a, Act::Play, t!("Phát / dừng"))) { a.toggle_play(); }
     group(ui, cx - 220.0, 90.0);
     if bt(ui, cx - 241.0, Ic::EdgeL, false, has, &kt(a, Act::EdgePrev, t!("Về mép cắt trước"))) { a.jump_edge(false); }
     if bt(ui, cx - 199.0, Ic::EdgeR, false, has, &kt(a, Act::EdgeNext, t!("Tới mép cắt sau"))) { a.jump_edge(true); }
@@ -869,7 +873,7 @@ fn wave(a: &App, p: &Painter, r: Rect, c: &crate::project::Clip, z0: f64, z1: f6
     p.add(Shape::mesh(m));
 }
 /// Ô xem trước ở chỗ con trỏ chuột, như trên YouTube: ảnh gần đúng hiện ngay, dừng chuột thì ra đúng khung.
-fn peek(a: &mut App, ui: &Ui, us: i64, mx: f32, bar: Rect, tol: i64) {
+fn peek(a: &mut App, ui: &Ui, us: i64, mx: f32, bar: Rect, tol: i64, note: &str) {
     let Some(c) = a.pr.clip() else { return };
     let (cut, asp) = (c.cut_at(us).is_some(), (c.info.w.max(1) as f32 / c.info.h.max(1) as f32).clamp(0.4, 3.0));
     a.peek.want(vec![us], 1_000_000);
@@ -889,8 +893,9 @@ fn peek(a: &mut App, ui: &Ui, us: i64, mx: f32, bar: Rect, tol: i64) {
     // chưa có ảnh ở chỗ này thì giữ ảnh vừa xem, làm tối đi
     if let Some((_, _, x)) = &a.peek_tex { pt.add(egui::epaint::RectShape::filled(b, 7.0, if ready { Color32::WHITE } else { Color32::from_gray(0x60) }).with_texture(x.id(), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)))); }
     pt.rect_stroke(b, 7.0, Stroke::new(2.0_f32, if cut { th().cut } else { Color32::WHITE }), StrokeKind::Outside);
-    let g = pt.layout_no_wrap(tc(us, a.fps()), bfont(13.0), Color32::WHITE);
-    let q = Rect::from_center_size(pos2(mx.clamp(b.left() + g.size().x / 2.0 + 7.0, b.right() - g.size().x / 2.0 - 7.0), bar.top() - 20.0), g.size() + vec2(14.0, 6.0));
+    let g = pt.layout_no_wrap(if note.is_empty() { tc(us, a.fps()) } else { format!("{}  {note}", tc(us, a.fps())) }, bfont(13.0), Color32::WHITE);
+    let (l, m) = (b.left().min(b.center().x - g.size().x / 2.0 - 7.0), b.right().max(b.center().x + g.size().x / 2.0 + 7.0));
+    let q = Rect::from_center_size(pos2(mx.clamp(l + g.size().x / 2.0 + 7.0, (m - g.size().x / 2.0 - 7.0).max(l + g.size().x / 2.0 + 7.0)), bar.top() - 20.0), g.size() + vec2(14.0, 6.0));
     pt.rect(q, 6.0, Color32::from_black_alpha(235), Stroke::new(1.0_f32, th().line2), StrokeKind::Outside);
     pt.galley(q.min + vec2(7.0, 3.0), g, Color32::WHITE);
 }
@@ -908,6 +913,8 @@ fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
     let q = p.with_clip_rect(zone.expand2(vec2(7.0, 6.0)));
     wave(a, &p, wv, &c, z0, z1);
     q.rect_filled(t, 6.0, th().keep);
+    // đoạn chọn vẽ dưới vết cắt, vì phần đã cắt nằm trong đoạn chọn vẫn bị bỏ
+    if let Some((l, m)) = c.selection().map(|(s, e)| (x(s).max(t.left()), x(e).min(t.right()))).filter(|k| k.1 > k.0) { q.rect_filled(Rect::from_min_max(pos2(l, t.top()), pos2(m, t.bottom())), 0.0, Color32::from_rgba_unmultiplied(70, 130, 250, 215)); }
     for (i, k) in c.cuts.iter().enumerate() {
         let (l, m) = (x(k.0), x(k.1).max(x(k.0) + 1.5));
         if m < t.left() || l > t.right() { continue; }
@@ -929,53 +936,86 @@ fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
     }
     let resp = ui.interact(zone.expand2(vec2(4.0, 6.0)), ui.id().with("thanh"), Sense::click_and_drag());
     let ptr = ui.input(|i| i.pointer.hover_pos());
-    // hai ngoặc đánh dấu, kéo được
+    // Hai mốc đánh dấu, nắm vào bất kỳ chỗ nào trên vạch cũng kéo được. Riêng cục trắng của con trỏ thì
+    // luôn kéo con trỏ, để vừa đánh dấu xong vẫn kéo con trỏ đi tiếp mà không lôi theo mốc.
     let marks = [(0u8, c.marks().0), (1, c.marks().1)];
-    if let Some((s, e)) = c.selection() { q.rect_filled(Rect::from_min_max(pos2(x(s).max(t.left()), t.top()), pos2(x(e).min(t.right()), t.bottom())), 0.0, Color32::from_rgba_unmultiplied(70, 130, 250, 215)); }
-    for (k, m) in marks {
-        let (px, d) = (x(m), if k == 0 { 6.0 } else { -6.0 });
-        let s = Stroke::new(2.0_f32, th().ink);
-        q.line_segment([pos2(px, wv.top() - 2.0), pos2(px, t.bottom() + 5.0)], s);
-        for y in [wv.top() - 1.5, t.bottom() + 4.5] { q.line_segment([pos2(px, y), pos2(px + d, y)], s); }
-    }
-    // bấm trúng chân hoặc đầu ngoặc thì kéo được mốc
-    let hit = |h: Pos2| marks.iter().rev().find(|(k, m)| (h.x - x(*m) - if *k == 0 { 3.0 } else { -3.0 }).abs() < 7.0 && zone.expand(6.0).contains(h) && (h.y < wv.top() + 9.0 || h.y > t.bottom() - 1.0)).map(|m| m.0);
-    let hover = ptr.and_then(hit);
-    // con trỏ
     let cx = x(a.cur);
-    q.vline(cx, wv.y_range(), Stroke::new(1.5_f32, th().ink));
     let h = Rect::from_center_size(pos2(cx, t.center().y), vec2(9.0, t.height() + 6.0));
-    q.rect(h, 4.0, Color32::WHITE, Stroke::new(1.5_f32, if th().dark { th().bg } else { Color32::from_gray(0x50) }), StrokeKind::Middle);
-    if hover.is_some() { ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal); }
+    let hit = |m: Pos2| {
+        if h.expand2(vec2(2.0, 0.0)).contains(m) || !zone.expand2(vec2(7.0, 6.0)).contains(m) { return None; }
+        let off = |k: &(u8, i64)| (m.x - x(k.1) - if k.0 == 0 { 3.0 } else { -3.0 }).abs();
+        marks.iter().min_by(|a, b| off(a).total_cmp(&off(b))).filter(|k| off(k) < 9.0).map(|k| k.0)
+    };
     let id = ui.id().with("keo-ngoac");
     let mut grab: Option<u8> = ui.data(|d| d.get_temp(id));
-    if resp.drag_started_by(PointerButton::Primary) { grab = ui.input(|i| i.pointer.press_origin()).and_then(hit); ui.data_mut(|d| match grab { Some(h) => { d.insert_temp(id, h); } None => { d.remove::<u8>(id); } }); }
+    if resp.drag_started_by(PointerButton::Primary) {
+        let from = ui.input(|i| i.pointer.press_origin());
+        grab = from.and_then(hit);
+        // hai mốc dính sát nhau thì kéo về bên nào là lấy mốc bên đó
+        if let (Some(_), Some(o), Some(m)) = (grab, from, resp.interact_pointer_pos().filter(|_| (x(marks[1].1) - x(marks[0].1)).abs() < 12.0)) { grab = Some(if m.x < o.x { 0 } else { 1 }); }
+        ui.data_mut(|d| match grab { Some(h) => { d.insert_temp(id, h); } None => { d.remove::<u8>(id); } });
+    }
+    let hover = if resp.dragged() { grab } else if resp.hovered() { ptr.and_then(hit) } else { None };
+    if hover.is_some() { ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal); }
+    for (k, m) in marks {
+        let (px, d) = (x(m), if k == 0 { 1.0 } else { -1.0 });
+        let on = hover == Some(k);
+        let col = if on { th().warn } else { th().ink };
+        let s = Stroke::new(if on { 3.0_f32 } else { 2.0 }, col);
+        q.line_segment([pos2(px, wv.top() - 2.0), pos2(px, t.bottom() + 5.0)], s);
+        q.line_segment([pos2(px, t.bottom() + 4.5), pos2(px + 6.0 * d, t.bottom() + 4.5)], s);
+        // tay nắm ở đầu vạch, luôn quay vào trong đoạn chọn
+        let g = Rect::from_two_pos(pos2(px - d, wv.top() - 4.0), pos2(px + 10.0 * d, wv.top() + 13.0));
+        q.rect_filled(g, 3.0, col);
+        for u in [-1.8, 1.8] { q.vline(g.center().x + u, g.top() + 5.0..=g.bottom() - 5.0, Stroke::new(1.2_f32, th().card)); }
+    }
+    // con trỏ
+    q.vline(cx, wv.y_range(), Stroke::new(1.5_f32, th().ink));
+    q.rect(h, 4.0, Color32::WHITE, Stroke::new(1.5_f32, if th().dark { th().bg } else { Color32::from_gray(0x50) }), StrokeKind::Middle);
     if let Some(m) = resp.interact_pointer_pos().filter(|_| resp.dragged_by(PointerButton::Primary) || resp.clicked()) {
-        let v = inv(m.x).clamp(0.0, dur) as i64;
-        if resp.dragged_by(PointerButton::Primary) && grab.is_some() {
-            a.seek(v, true);
-            let v = if v >= c.dur() - a.fus() as i64 { c.dur() } else { a.cur };
-            if let Some(k) = a.pr.clip_mut() { let (s, e) = k.marks(); if grab == Some(0) { if v < e { k.sel.0 = Some(v); } } else if v > s { k.sel.1 = Some(v); } }
+        if resp.dragged_by(PointerButton::Primary) {
+            // kéo quá mép khi đang phóng to thì khung nhìn trượt theo
+            let over = (m.x - m.x.clamp(t.left(), t.right())).clamp(-60.0, 60.0) as f64 / 60.0;
+            if let Some((s, e)) = a.zoom.filter(|_| over != 0.0) { let w = e - s; let s = (s + over * w * ui.input(|i| i.stable_dt).min(0.1) as f64).clamp(0.0, dur - w); a.zoom = Some((s, s + w)); ui.ctx().request_repaint(); }
+            a.glide(inv(m.x.clamp(t.left(), t.right())).clamp(0.0, dur) as i64);
+            if grab.is_some() {
+                let f = a.fus() as i64;
+                let v = if inv(m.x) >= dur - a.fus() { c.dur() } else if a.cur < f { 0 } else { a.cur };
+                // mốc này không vượt qua mốc kia
+                if let Some(k) = a.pr.clip_mut() { let (s, e) = k.marks(); if grab == Some(0) { k.sel.0 = Some(v.min(e - f).max(0)); } else { k.sel.1 = Some(v.max(s + f).min(c.dur())); } }
+            }
         } else {
-            a.seek(v, resp.dragged());
-            if resp.clicked() { a.sel_cut = a.pr.clip().and_then(|c| c.cut_at(v)); if a.sel_cut.is_some() { a.side = Side::Cuts; } }
+            let v = inv(m.x).clamp(0.0, dur) as i64;
+            a.go(v);
+            a.sel_cut = a.pr.clip().and_then(|c| c.cut_at(v));
+            if a.sel_cut.is_some() { a.side = Side::Cuts; }
         }
     }
-    if resp.drag_stopped() { ui.data_mut(|d| d.remove::<u8>(id)); let v = a.cur; a.seek(v, false); }
-    // lăn chuột: phóng to thanh thời gian quanh con trỏ chuột; kéo chuột phải: trượt
+    if resp.drag_stopped_by(PointerButton::Primary) { ui.data_mut(|d| d.remove::<u8>(id)); a.snap = grab; a.land(); }
+    // Lăn chuột: tiến, lùi; giữ thêm phím thì phóng to quanh chỗ chuột đang chỉ. Kéo chuột phải: trượt khung nhìn.
     let mut peeking = false;
-    if let Some(m) = ptr.filter(|m| zone.expand(8.0).contains(*m)) {
-        let d = ui.input(|i| i.raw_scroll_delta.y);
-        if d != 0.0 {
-            let f = inv(m.x);
-            let w = ((z1 - z0) * if d > 0.0 { 0.7 } else { 1.0 / 0.7 }).clamp(5e6, dur);
-            let k = (f - z0) / (z1 - z0);
-            let s = (f - k * w).clamp(0.0, dur - w);
-            a.zoom = if w >= dur * 0.999 { None } else { Some((s, s + w)) };
+    if let Some(m) = ptr.filter(|_| resp.hovered() || resp.dragged()) {
+        match crate::keys::wheel(a, ui.ctx()).filter(|_| !resp.dragged()) {
+            Some((Act::WheelZoom, d)) => {
+                let f = inv(m.x).clamp(z0, z1);
+                let w = ((z1 - z0) * 0.7f64.powf(d as f64)).clamp(5e6f64.min(dur), dur);
+                let s = (f - (f - z0) / (z1 - z0) * w).clamp(0.0, dur - w);
+                a.zoom = if w >= dur * 0.999 { None } else { Some((s, s + w)) };
+            }
+            Some((_, d)) => {
+                // đang phóng to thì thanh thời gian trượt cùng con trỏ; con trỏ nằm ngoài khung nhìn thì chỉ trượt để xem
+                let (was, by) = (a.cur, -d as f64 * (z1 - z0) / 50.0);
+                let seen = (was as f64) >= z0 && (was as f64) <= z1;
+                if seen { a.roll(by); }
+                let by = if seen { (a.cur - was) as f64 } else { by };
+                if a.zoom.is_some() { let s = (z0 + by).clamp(0.0, dur - (z1 - z0)); a.zoom = Some((s, s + z1 - z0)); }
+            }
+            None => {}
         }
         if resp.dragged_by(PointerButton::Secondary) { let dx = -(ui.input(|i| i.pointer.delta().x) / t.width()) as f64 * (z1 - z0); let s = (z0 + dx).clamp(0.0, dur - (z1 - z0)); if a.zoom.is_some() { a.zoom = Some((s, s + z1 - z0)); } }
         if resp.hovered() && !resp.dragged() {
-            peek(a, ui, inv(m.x).clamp(0.0, dur) as i64, m.x, zone, ((z1 - z0) / t.width() as f64 * 14.0) as i64);
+            let note = match hover { Some(0) => t!("Kéo để dời mốc đầu"), Some(_) => t!("Kéo để dời mốc cuối"), None => "" };
+            peek(a, ui, inv(m.x).clamp(0.0, dur) as i64, m.x, zone, ((z1 - z0) / t.width() as f64 * 14.0) as i64, note);
             peeking = true;
         }
     }
@@ -986,7 +1026,9 @@ fn bar(a: &mut App, ui: &mut Ui, r: Rect) {
         p.hline(t.x_range(), y, Stroke::new(1.5_f32, th().line2));
         let f = |v: f64| t.left() + (v / dur) as f32 * t.width();
         p.hline(f(z0)..=f(z1).max(f(z0) + 4.0), y, Stroke::new(2.5_f32, th().acc));
-        // khi phát, giữ con trỏ trong khung nhìn
-        if (a.player.playing() || a.jog.is_some()) && ((a.cur as f64) < z0 || a.cur as f64 > z1) { let w = z1 - z0; let s = (a.cur as f64 - w * 0.05).clamp(0.0, dur - w); a.zoom = Some((s, s + w)); }
+        // con trỏ chạy hoặc nhảy ra ngoài (phát, phím tắt, nút tua) thì khung nhìn đi theo
+        let c = a.cur as f64;
+        if !resp.dragged() && (a.player.playing() || a.cur != a.view_at) && (c < z0 || c > z1) { let w = z1 - z0; let s = (c - w * if a.player.playing() { 0.05 } else { 0.5 }).clamp(0.0, dur - w); a.zoom = Some((s, s + w)); }
     }
+    a.view_at = a.cur;
 }

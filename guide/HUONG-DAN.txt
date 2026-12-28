@@ -1,4 +1,4 @@
-PewHauKy 0.4.1 - cắt ghép talkshow kèm live chat
+PewHauKy - cắt ghép talkshow kèm live chat
 
 CHẠY APP
 Giải nén rồi mở PewHauKy.exe, không cần cài đặt.
@@ -17,9 +17,13 @@ CẮT
 2. Nếu có file chat cùng tên, app sẽ hỏi. Mặc định là không thêm chat.
 3. Bấm I ở đầu đoạn, O ở cuối đoạn, rồi X để cắt bỏ. Bấm T nếu chỉ muốn giữ đoạn đó.
    Chưa đánh dấu thì hai mốc nằm ở đầu và cuối video. Chỉ đặt một mốc thì đoạn chọn kéo tới mốc còn lại.
-4. Rê chuột trên thanh thời gian để xem trước hình ở chỗ đó. Sóng âm và thanh xanh dùng giống nhau: bấm, kéo, lăn chuột đều được.
-5. Bấm = hoặc - để phóng to, thu nhỏ timeline. Bấm 0 để hiện lại cả video.
-Đổi từng phím trong menu Trợ giúp > Phím tắt.
+   Muốn dời mốc, để chuột vào vạch của mốc (vạch đổi màu) rồi kéo. Cục trắng trên thanh xanh thì kéo con trỏ.
+4. Rê chuột trên thanh thời gian để xem trước hình ở chỗ đó. Sóng âm và thanh xanh dùng giống nhau.
+   Đang phát mà bấm, kéo hay lăn chuột trên timeline thì app phát tiếp từ chỗ mới.
+5. Lăn chuột trên timeline để tiến, lùi: lăn xuống là tiến, lăn lên là lùi. Giữ Alt rồi lăn để phóng to, thu nhỏ.
+   Trên dải phim cũng vậy: lăn để đi từng ảnh, Alt + lăn để đổi khoảng cách giữa hai ảnh.
+   Bấm = hoặc - cũng phóng to, thu nhỏ được. Bấm 0 để hiện lại cả video.
+Đổi từng phím, kể cả phím giữ khi lăn chuột, trong menu Trợ giúp > Phím tắt.
 
 LIVE CHAT
 Kéo khung chat để đổi vị trí, kéo góc để đổi cỡ. App nhớ vị trí theo từng độ phân giải.
@@ -35,6 +39,8 @@ XUẤT VÀ HÀNG ĐỢI
 1. Cắt xong, bấm Xuất video rồi Bắt đầu xuất. Video chạy ở nền.
 2. Bấm Mở video khác để cắt tiếp. Cắt xong lại bấm Xuất video, video đó xếp vào hàng đợi.
 3. Bấm ô tiến độ ở cột bên phải, hoặc Ctrl+U, để xem tiến độ, đổi thứ tự, dừng hoặc xuất lại.
+Đã đặt hai mốc mà chưa tick "Chỉ xuất đoạn đang đánh dấu" thì app hỏi lại trước khi xuất.
+Phần đã cắt bỏ nằm giữa hai mốc không có trong file xuất.
 Mỗi video trong hàng đợi giữ nguyên chỗ cắt, chat và cài đặt lúc bạn bấm xuất. Sửa tiếp không ảnh hưởng tới nó.
 Muốn sửa một video đang chờ: bấm Lấy ra để sửa, sửa xong thì xuất lại.
 App xuất lần lượt từng video. Một video lỗi thì các video sau vẫn chạy tiếp.

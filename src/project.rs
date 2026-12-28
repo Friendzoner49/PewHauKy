@@ -173,6 +173,14 @@ impl Clip {
         let (a, b) = self.marks();
         if b > a && (a > 0 || b < self.dur()) { Some((a, b)) } else { None }
     }
+    /// phần giữa hai mốc sẽ được xuất, trừ các đoạn đã cắt bỏ; mốc nằm gọn trong một vết cắt thì lấy nguyên đoạn đó
+    pub fn chosen(&self) -> Vec<(i64, i64)> {
+        let Some((a, b)) = self.selection() else { return vec![] };
+        let v: Vec<_> = self.keeps().into_iter().map(|k| (k.0.max(a), k.1.min(b))).filter(|k| k.1 > k.0 + 1500).collect();
+        if v.is_empty() { vec![(a, b)] } else { v }
+    }
+    /// hai mốc đã đặt mà video vẫn còn giữ phần nằm ngoài mốc
+    pub fn marks_unused(&self) -> bool { self.selection().map(|(a, b)| self.keeps().iter().any(|k| k.0 < a - 1500 || k.1 > b + 1500)).unwrap_or(false) }
     pub fn add_cut(&mut self, a: i64, b: i64) {
         let (a, b) = (a.max(0), b.min(self.dur()));
         if b <= a { return; }
@@ -389,6 +397,29 @@ mod tests {
         assert_eq!(c.selection(), None);
         c.sel = (Some(9), Some(9));
         assert_eq!(c.selection(), None);
+    }
+    #[test]
+    fn chi_xuat_giua_moc() {
+        let d = 100_000_000;
+        let mut c = clip(d);
+        assert!(!c.marks_unused()); // mốc còn ở đầu và cuối video thì không nhắc
+        c.sel = (Some(10_000_000), Some(60_000_000));
+        assert!(c.marks_unused());
+        assert_eq!(c.chosen(), vec![(10_000_000, 60_000_000)]);
+        // đoạn đã cắt nằm giữa hai mốc không được lọt vào file xuất
+        c.add_cut(20_000_000, 30_000_000);
+        c.add_cut(50_000_000, 70_000_000);
+        assert_eq!(c.chosen(), vec![(10_000_000, 20_000_000), (30_000_000, 50_000_000)]);
+        // đã cắt hết phần ngoài mốc thì không còn gì để nhắc
+        c.trim_outside(10_000_000, 60_000_000);
+        assert!(!c.marks_unused());
+        // hai mốc nằm trong một vết cắt: xuất riêng đoạn đó
+        c.sel = (Some(52_000_000), Some(55_000_000));
+        assert_eq!(c.chosen(), vec![(52_000_000, 55_000_000)]);
+        // mới dời một mốc cũng tính là đã chọn
+        let mut c = clip(d);
+        c.sel = (Some(5_000_000), None);
+        assert!(c.marks_unused());
     }
     #[test]
     fn moc_ra_nguon() {

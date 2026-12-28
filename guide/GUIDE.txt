@@ -1,4 +1,4 @@
-PewHauKy 0.4.1 - cut and join talk shows with live chat
+PewHauKy - cut and join talk shows with live chat
 
 START
 Unpack the zip and open PewHauKy.exe. Nothing needs to be installed.
@@ -16,9 +16,13 @@ CUT
 2. If there is a chat file with the same name, the app asks about it. By default no chat is added.
 3. Press I at the start of a part, O at the end, then X to cut it out. Press T to keep only that part.
    Until you set them, the two marks sit at the start and the end of the video. With only one set, the selection reaches the other end.
-4. Move the mouse over the timeline to preview the picture there. The sound wave and the green bar work the same: click, drag or scroll on either.
-5. Press = or - to zoom the timeline, and 0 to see the whole video.
-Every key can be changed in Help > Keyboard shortcuts.
+   To move a mark, point at its line (it changes colour) and drag. The white handle on the green bar drags the cursor.
+4. Move the mouse over the timeline to preview the picture there. The sound wave and the green bar work the same.
+   If you click, drag or scroll on the timeline while the video plays, it goes on playing from the new place.
+5. Scroll on the timeline to move: down is forward, up is back. Hold Alt and scroll to zoom.
+   The film strip works the same way: scroll to go picture by picture, Alt + scroll to change the step.
+   The = and - keys zoom too, and 0 shows the whole video.
+Every key, and the key you hold while scrolling, can be changed in Help > Keyboard shortcuts.
 
 LIVE CHAT
 Drag the chat to move it, drag a corner to resize it. The place is remembered for each resolution.
@@ -34,6 +38,8 @@ EXPORT AND QUEUE
 1. Press Export video, then Start export. It runs in the background.
 2. Press Open another video and keep cutting. The next export waits in the queue.
 3. Press the progress box on the right, or Ctrl+U, to see progress, change the order, stop or export again.
+If the two marks are set but "Export only the marked part" is not ticked, the app asks before it exports.
+Parts you cut out between the marks are left out of the file.
 Each queued video keeps the cuts, chat and settings it had when you pressed Start export.
 To change a waiting video, press Take out to edit, then export it again.
 If one video fails, the next ones still run.
