@@ -72,8 +72,10 @@ With the PewPew Tracker app (0.3.0 or newer, connected to YouTube) on the same P
 - After Approve, press Send to Tracker. Tracker shows the old and new title and description, and YouTube changes only when you confirm there.
 The YouTube login stays in Tracker. PewHauKy never holds it.
 
-NOT SUPPORTED YET
-Phone videos with a rotation flag. The app says so when you open one.
+VERTICAL VIDEO
+Open, cut, join, add chat and export it like horizontal video, phone recordings included.
+Phone videos with a rotation flag or HDR are always encoded again. HDR is converted to normal SDR colour so it looks right everywhere.
+When vertical and horizontal videos are joined, the picture follows the longest one and the others get black bars.
 
 IF SOMETHING GOES WRONG
 Press Help > Get the log file for a bug report.

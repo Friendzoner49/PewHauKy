@@ -16,6 +16,7 @@ pub struct ChatIndex {
     pub direct: bool,
     pub dur: i64,
     fus: i64,
+    pub turn: crate::mau::Turn,
 }
 unsafe impl Send for ChatIndex {}
 impl ChatIndex {
@@ -33,7 +34,8 @@ impl ChatIndex {
         let direct = intra && name.contains("mov") && n > 0
             && (id == AVCodecID::AV_CODEC_ID_PRORES || (0..n).step_by((n / 5000).max(1)).all(|i| input.index(idx, i).map(|e| e.key).unwrap_or(false)));
         let fus = if fr.num > 0 { 1_000_000 * fr.den as i64 / fr.num as i64 } else { 33_333 };
-        Ok(ChatIndex { input, idx, n, direct, dur, fus })
+        let turn = crate::mau::turn_of(&input, idx);
+        Ok(ChatIndex { input, idx, n, direct, dur, fus, turn })
     }
     /// khung chat đang hiện tại thời điểm us của file chat
     pub fn at(&self, us: i64) -> Option<Key> {
@@ -98,7 +100,7 @@ pub fn scan_bbox(path: &str, stop: &dyn Fn() -> bool) -> R<Option<[f64; 4]>> {
         if stop() { break; }
         let Some(k) = ix.at(ix.dur * (2 * i + 1) / (2 * n)) else { continue };
         let Ok(f) = d.get(k) else { continue };
-        let r = crate::compose::frame_to_rgba(&f, &mut sc, true)?;
+        let r = crate::compose::frame_to_rgba(&f, &mut sc, true)?.turned(ix.turn);
         if let Some(b) = r.bbox() {
             let b = [b[0] as f64 / r.w as f64, b[1] as f64 / r.h as f64, b[2] as f64 / r.w as f64, b[3] as f64 / r.h as f64];
             bb = Some(match bb { None => b, Some(o) => [o[0].min(b[0]), o[1].min(b[1]), o[2].max(b[2]), o[3].max(b[3])] });

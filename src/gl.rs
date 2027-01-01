@@ -5,11 +5,14 @@ use eframe::glow::{self, HasContext};
 use std::sync::Arc;
 
 #[derive(Default)]
-pub struct YuvGl { prog: Option<glow::Program>, vao: Option<glow::VertexArray>, tex: [Option<glow::Texture>; 3], last: usize, kind: i32, sc: Option<Scaler>, m601: bool, full: bool, scale: f32, dims: [(i32, i32, u32); 3] }
+pub struct YuvGl { prog: Option<glow::Program>, vao: Option<glow::VertexArray>, tex: [Option<glow::Texture>; 3], last: usize, kind: i32, sc: Option<Scaler>, m601: bool, full: bool, scale: f32, wide: Option<crate::mau::Wide>, lut: Option<glow::Texture>, lut_of: Option<crate::mau::Wide>, dims: [(i32, i32, u32); 3] }
 
 const VS: &str = "out vec2 v; void main(){ vec2 p=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1)); v=vec2(p.x,1.0-p.y); gl_Position=vec4(p*2.0-1.0,0.0,1.0);} ";
-const FS: &str = "in vec2 v; out vec4 o; uniform sampler2D a,b,c; uniform int k,m,full; uniform float s;
-void main(){ float y=texture(a,v).r*s; vec2 q= k==0 ? texture(b,v).rg*s : vec2(texture(b,v).r,texture(c,v).r)*s;
+const FS: &str = "in vec2 v; out vec4 o; uniform sampler2D a,b,c; uniform int k,m,full,tr,wide; uniform float s; uniform sampler3D l;
+void main(){ vec2 t= (tr&1)!=0 ? v.yx : v; if((tr&2)!=0) t.x=1.0-t.x; if((tr&4)!=0) t.y=1.0-t.y;
+ float y=texture(a,t).r*s; vec2 q= k==0 ? texture(b,t).rg*s : vec2(texture(b,t).r,texture(c,t).r)*s;
+ if(wide!=0){ if(full!=0){ y=(y*219.0+16.0)/255.0; q=((q*255.0-128.0)*224.0/255.0+128.0)/255.0; }
+  vec3 i=vec3(y,q)*1020.0/1024.0; o=vec4(texture(l,(i*vec3(64.0,32.0,32.0)+0.5)/vec3(65.0,33.0,33.0)).rgb,1.0); return; }
  if(full==0){ y=(y-16.0/255.0)*255.0/219.0; q=(q-128.0/255.0)*255.0/224.0; } else q-=128.0/255.0;
  vec3 r= m==1 ? vec3(y+1.402*q.y, y-0.344136*q.x-0.714136*q.y, y+1.772*q.x) : vec3(y+1.5748*q.y, y-0.187324*q.x-0.468124*q.y, y+1.8556*q.x);
  o=vec4(clamp(r,0.0,1.0),1.0); }";
@@ -35,6 +38,10 @@ impl YuvGl {
             for (k, v) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE)] { gl.tex_parameter_i32(glow::TEXTURE_2D, k, v as i32); }
             *t = Some(x);
         }
+        let x = gl.create_texture()?;
+        gl.bind_texture(glow::TEXTURE_3D, Some(x));
+        for (k, v) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_R, glow::CLAMP_TO_EDGE)] { gl.tex_parameter_i32(glow::TEXTURE_3D, k, v as i32); }
+        self.lut = Some(x);
         Ok(())
     }
     unsafe fn upload(&mut self, gl: &glow::Context, f: &Frame) {
@@ -44,9 +51,19 @@ impl YuvGl {
         let known = [P::AV_PIX_FMT_NV12, P::AV_PIX_FMT_P010LE, P::AV_PIX_FMT_YUV420P, P::AV_PIX_FMT_YUVJ420P, P::AV_PIX_FMT_YUV420P10LE];
         self.m601 = matrix_of(f) == 5;
         self.full = (*f.0).color_range == AVColorRange::AVCOL_RANGE_JPEG;
+        self.wide = crate::mau::wide_of(f);
+        if let Some(k) = self.wide.filter(|k| self.lut_of != Some(*k)) {
+            use crate::mau::{NC, NY};
+            let t = crate::mau::lut(k);
+            let d = std::slice::from_raw_parts(t.rgb.as_ptr() as *const u8, t.rgb.len() * 8);
+            gl.bind_texture(glow::TEXTURE_3D, self.lut);
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            gl.tex_image_3d(glow::TEXTURE_3D, 0, glow::RGBA16 as i32, NY as i32, NC as i32, NC as i32, 0, glow::RGBA, glow::UNSIGNED_SHORT, glow::PixelUnpackData::Slice(Some(d)));
+            self.lut_of = Some(k);
+        }
         if !known.contains(&f.fmt()) {
             let Ok(mut o) = Frame::video(P::AV_PIX_FMT_YUV420P, f.w() as i32, f.h() as i32) else { return };
-            let c = if self.m601 { 5 } else { 1 };
+            let c = if self.wide.is_some() { 9 } else if self.m601 { 5 } else { 1 };
             if self.sc.get_or_insert_with(Scaler::new).run(f, &mut o, SWS_BILINEAR, c, c).is_err() { return; }
             self.full = false;
             conv = o;
@@ -93,6 +110,11 @@ impl YuvGl {
                 gl.bind_texture(glow::TEXTURE_2D, self.tex[i]);
                 gl.uniform_1_i32(gl.get_uniform_location(p, n).as_ref(), i as i32);
             }
+            gl.active_texture(glow::TEXTURE3);
+            gl.bind_texture(glow::TEXTURE_3D, self.lut);
+            gl.uniform_1_i32(gl.get_uniform_location(p, "l").as_ref(), 3);
+            gl.uniform_1_i32(gl.get_uniform_location(p, "tr").as_ref(), pic.turn as i32);
+            gl.uniform_1_i32(gl.get_uniform_location(p, "wide").as_ref(), self.wide.is_some() as i32);
             gl.uniform_1_i32(gl.get_uniform_location(p, "k").as_ref(), self.kind);
             gl.uniform_1_i32(gl.get_uniform_location(p, "m").as_ref(), self.m601 as i32);
             gl.uniform_1_i32(gl.get_uniform_location(p, "full").as_ref(), self.full as i32);

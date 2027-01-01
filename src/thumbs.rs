@@ -1,5 +1,6 @@
 //! Ảnh nhỏ cho dải phim. Chỉ đọc quanh chỗ đang nhìn, không đọc cả file.
 use crate::ff::*;
+use crate::mau::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -9,14 +10,19 @@ pub const TH_BIG: usize = 216;
 #[derive(Clone)]
 pub struct Thumb { pub w: usize, pub h: usize, pub px: Arc<Vec<u8>>, pub exact: bool, pub ver: u64 }
 
-fn make(f: &Frame, sc: &mut Scaler, th: usize) -> R<(usize, usize, Vec<u8>)> {
-    let w = ((th * f.w()) as f64 / f.h() as f64 / 2.0).round() as usize * 2;
-    let mut o = Frame::video(AVPixelFormat::AV_PIX_FMT_RGBA, w as i32, th as i32)?;
-    sc.run(f, &mut o, SWS_FAST_BILINEAR, matrix_of(f), 1)?;
-    let (d, st) = (o.plane(0, th), o.stride(0));
-    let mut px = vec![255u8; w * th * 4];
-    for y in 0..th { px[y * w * 4..(y + 1) * w * 4].copy_from_slice(&d[y * st..y * st + w * 4]); }
-    Ok((w, th, px))
+fn make(f: &Frame, sc: &mut Scaler, th: usize, turn: Turn) -> R<(usize, usize, Vec<u8>)> {
+    let (fw, fh) = swap(turn, f.w(), f.h());
+    let w = (((th * fw) as f64 / fh as f64 / 2.0).round() as usize * 2).max(2);
+    // thu nhỏ trước rồi mới xoay, nên xoay gần như không tốn gì
+    let (sw, sh) = swap(turn, w, th);
+    let mut o = Frame::video(AVPixelFormat::AV_PIX_FMT_RGBA, sw as i32, sh as i32)?;
+    match wide_of(f) {
+        Some(k) => { let t = scaled_sdr(f, k, sw, sh, true, true, sc)?; Scaler::new().run(&t, &mut o, SWS_FAST_BILINEAR, 1, 1)?; }
+        None => sc.run(f, &mut o, SWS_FAST_BILINEAR, matrix_of(f), 1)?,
+    }
+    let mut px_ = vec![255u8; w * th * 4];
+    turn_plane(px::<4>(o.plane(0, sh)), o.stride(0) / 4, px_mut::<4>(&mut px_), w, w, th, turn);
+    Ok((w, th, px_))
 }
 
 #[derive(Default)]
@@ -68,9 +74,9 @@ impl Drop for Thumbs {
     fn drop(&mut self) { self.s.m.lock().unwrap().quit = true; self.s.cv.notify_all(); }
 }
 
-fn put(s: &Sh, gen: u64, us: i64, f: Frame, sc: &mut Scaler, exact: bool) -> R<bool> {
+fn put(s: &Sh, gen: u64, us: i64, f: Frame, sc: &mut Scaler, exact: bool, turn: Turn) -> R<bool> {
     let ram = f.to_ram()?;
-    let (w, h, px) = make(&ram, sc, s.th)?;
+    let (w, h, px) = make(&ram, sc, s.th, turn)?;
     let mut g = s.m.lock().unwrap();
     g.clock += 1;
     let c = g.clock;
@@ -128,7 +134,7 @@ fn work(s: &Sh, r: &mut VideoReader, gen: u64, want: Vec<i64>, step: i64, sc: &m
             if stale(s, gen) { return Ok(()); }
             if has(s, t, false) { continue; }
             r.seek(t)?;
-            if let Some((us, f)) = r.next()? { if !put(s, gen, t, f, sc, (us - t).abs() < 40_000)? { return Ok(()); } }
+            if let Some((us, f)) = r.next()? { if !put(s, gen, t, f, sc, (us - t).abs() < 40_000, r.turn)? { return Ok(()); } }
         }
         if step > 20_000_000 { return Ok(()); }
     }
@@ -144,7 +150,7 @@ fn work(s: &Sh, r: &mut VideoReader, gen: u64, want: Vec<i64>, step: i64, sc: &m
         let mut dead = false;
         let got = r.seek_exact(t, |_, _, _| { if stale(s, gen) { dead = true; } !dead })?;
         if dead { return Ok(()); }
-        if let Some((_, f)) = got { if !put(s, gen, t, f, sc, true)? { return Ok(()); } }
+        if let Some((_, f)) = got { if !put(s, gen, t, f, sc, true, r.turn)? { return Ok(()); } }
     }
     Ok(())
 }

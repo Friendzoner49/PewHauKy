@@ -677,7 +677,7 @@ impl App {
         for (i, c) in self.pr.clips.iter().enumerate() {
             let keeps = if e.only_sel { if i != self.pr.active { continue; } c.chosen() } else { c.keeps() };
             let m = &c.info;
-            let same = e.smart && m.vcodec == e.codec && m.pix == "yuv420p" && m.cfr && (m.w as i32, m.h as i32) == (w, h) && (m.fps() - n as f64 / d as f64).abs() < 0.002;
+            let same = e.smart && m.turn == 0 && m.vcodec == e.codec && m.pix == "yuv420p" && m.cfr && (m.w as i32, m.h as i32) == (w, h) && (m.fps() - n as f64 / d as f64).abs() < 0.002;
             for (x, y) in keeps {
                 let t = (y - x) as f64 / 1e6;
                 let cov = if !same { t } else { c.chats.iter().filter(|q| q.on && q.opacity > 0.0).map(|q| (y.min(q.offset + q.info.dur) - x.max(q.offset)).max(0) as f64 / 1e6).fold(0.0, f64::max).min(t) };

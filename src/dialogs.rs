@@ -182,11 +182,16 @@ fn export(a: &mut App, ctx: &egui::Context) {
         let src = a.pr.clips.iter().map(|c| c.info.vkbps).max().unwrap_or(0);
         let rec = youtube_kbps(w as u32, h as u32, fps);
         let auto = a.auto_kbps();
+        let hdr = a.pr.clips.iter().any(|c| c.info.hdr);
+        let only = a.pr.export.only_sel;
+        let mixed = !only && a.pr.clips.iter().any(|c| c.info.h > c.info.w) && a.pr.clips.iter().any(|c| c.info.w > c.info.h);
         let e = &mut a.pr.export;
         let why = if e.codec == "hevc" { t!("H.265 cần khoảng 70% mức H.264 (mức H.264 của YouTube là {} Mbps)", mbps(rec)) } else if auto > rec { t!("nâng theo video gốc vì gốc dày hơn mức YouTube").into() } else { t!("đúng mức YouTube khuyến nghị cho cỡ và fps này").into() };
         egui::Frame::new().fill(th().soft).corner_radius(9).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.label(t!("Video gốc {} Mbps, xuất ra {} Mbps, {}×{}, {} fps, tiếng AAC 384 kbps.", mbps(src), mbps(k), w, h, format!("{fps:.2}").trim_end_matches('0').trim_end_matches('.').dec()));
+            if hdr { ui.label(RichText::new(t!("Video HDR được đổi sang màu SDR thường để hiện đúng ở mọi nơi.")).small().color(th().dim)); }
+            if mixed { ui.label(RichText::new(t!("Có cả video dọc và video ngang: khung hình theo video dài nhất, video còn lại có viền đen.")).small().color(th().warn)); }
             if e.rate_mode == "youtube" { ui.label(RichText::new(t!("Mức này {}.", why)).small().color(th().dim)); }
         });
         ui.add_space(2.0);
@@ -194,6 +199,7 @@ fn export(a: &mut App, ctx: &egui::Context) {
         let e = &mut a.pr.export;
         check(ui, true, &mut e.smart, t!("Giữ nguyên hình gốc ở đoạn không có chat (nhanh hơn, không giảm chất lượng)")).tip(t!("Chỉ mã hóa lại vài khung sát chỗ cắt. Áp dụng khi video gốc cùng định dạng, cỡ và fps với file xuất. Bỏ chọn nếu file xuất chạy lỗi ở app nào đó."));
         if chats && e.smart { ui.label(RichText::new(t!("Đoạn có chat thì luôn phải mã hóa lại.")).small().color(th().dim)); }
+        if e.smart && a.pr.clips.iter().any(|c| c.info.turn != 0 || c.info.hdr) { ui.label(RichText::new(t!("Video có cờ xoay hoặc HDR thì luôn phải mã hóa lại.")).small().color(th().dim)); }
         let sel = a.pr.clip().and_then(|c| c.selection()).is_some();
         if sel { check(ui, true, &mut a.pr.export.only_sel, t!("Chỉ xuất đoạn đang đánh dấu")).tip(t!("Chỉ xuất phần nằm giữa hai điểm đánh dấu")); } else { a.pr.export.only_sel = false; }
         if sel && !a.unused_marks().is_empty() { ui.label(RichText::new(t!("Chưa tick ô này nên phần nằm ngoài hai mốc vẫn được xuất.")).small().color(th().warn)); }

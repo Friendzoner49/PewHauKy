@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub struct Pic { pub us: i64, pub dur: i64, pub frame: Frame }
+pub struct Pic { pub us: i64, pub dur: i64, pub frame: Frame, pub turn: crate::mau::Turn }
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Default)]
@@ -237,7 +237,7 @@ fn seek_run(s: &Sh, r: &mut VideoReader, gen: u64, t: i64, scrub: bool) -> R<()>
             let keep = us >= t - d * 12;
             if keep || (scrub && !shown) {
                 if let Ok(ram) = f.clone_ref().to_ram() {
-                    let p = Arc::new(Pic { us, dur: d, frame: ram });
+                    let p = Arc::new(Pic { us, dur: d, frame: ram, turn: r.turn });
                     let mut g = s.m.lock().unwrap();
                     if g.gen == gen {
                         if keep { put_cache(&mut g, &p, t); }
@@ -250,7 +250,7 @@ fn seek_run(s: &Sh, r: &mut VideoReader, gen: u64, t: i64, scrub: bool) -> R<()>
         if dead { return Ok(()); }
         if let Some((us, f)) = got {
             let d = r.dur_of(&f);
-            let p = Arc::new(Pic { us, dur: d, frame: f.to_ram()? });
+            let p = Arc::new(Pic { us, dur: d, frame: f.to_ram()?, turn: r.turn });
             let mut g = s.m.lock().unwrap();
             put_cache(&mut g, &p, t);
             if g.gen == gen { g.cur = Some(p); g.target = None; }
@@ -277,7 +277,7 @@ fn seek_run(s: &Sh, r: &mut VideoReader, gen: u64, t: i64, scrub: bool) -> R<()>
         match r.seek_exact(next, |_, _, _| true)? {
             Some((us, f)) if us > t => {
                 let d = r.dur_of(&f);
-                let p = Arc::new(Pic { us, dur: d, frame: f.to_ram()? });
+                let p = Arc::new(Pic { us, dur: d, frame: f.to_ram()?, turn: r.turn });
                 put_cache(&mut s.m.lock().unwrap(), &p, t);
             }
             _ => return Ok(()),
@@ -304,7 +304,7 @@ fn play_run(s: &Sh, r: &mut VideoReader, gen: u64, plan: &[(i64, i64)], speed: f
             };
             if !skip {
                 let d = r.dur_of(&f);
-                let p = Arc::new(Pic { us, dur: d, frame: f.to_ram()? });
+                let p = Arc::new(Pic { us, dur: d, frame: f.to_ram()?, turn: r.turn });
                 let mut g = s.m.lock().unwrap();
                 while g.gen == gen && g.queue.len() >= 8 { g = s.cv.wait_timeout(g, Duration::from_millis(200)).unwrap().0; }
                 if g.gen != gen || g.quit { return Ok(()); }

@@ -73,6 +73,14 @@ pub fn frame_to_rgba(f: &Frame, sc: &mut Scaler, par: bool) -> R<Rgba> {
 }
 
 impl Rgba {
+    pub fn turned(self, t: crate::mau::Turn) -> Rgba {
+        if t == 0 { return self; }
+        use crate::mau::*;
+        let (w, h) = swap(t, self.w, self.h);
+        let mut o = vec![0u8; self.px.len()];
+        turn_plane(px::<4>(&self.px), self.w, px_mut::<4>(&mut o), w, w, h, t);
+        Rgba { w, h, px: o }
+    }
     /// vùng có nội dung [x0,y0,x1,y1)
     pub fn bbox(&self) -> Option<[usize; 4]> {
         let (mut x0, mut y0, mut x1, mut y1) = (self.w, self.h, 0, 0);

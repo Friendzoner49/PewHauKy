@@ -541,7 +541,7 @@ fn info(a: &mut App, ui: &mut Ui) {
     });
     if let Some(c) = c {
         let i = &c.info;
-        let s = format!("{} {}×{}, {} fps, {} Mbps", i.vcodec.to_uppercase(), i.w, i.h, format!("{:.2}", i.fps()).trim_end_matches('0').trim_end_matches('.').dec(), format!("{:.1}", i.vkbps as f64 / 1000.0).dec());
+        let s = format!("{}{} {}×{}, {} fps, {} Mbps", i.vcodec.to_uppercase(), if i.hdr { " HDR" } else { "" }, i.w, i.h, format!("{:.2}", i.fps()).trim_end_matches('0').trim_end_matches('.').dec(), format!("{:.1}", i.vkbps as f64 / 1000.0).dec());
         ui.label(RichText::new(s).small().color(th().dim)).tip(t!("Giải mã khi xem trước: {}", a.player.hw()));
     }
 }
@@ -720,6 +720,10 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
     a.thumbs.want(want.iter().map(|x| x.1).collect(), if step == 0 { fd as i64 } else { step });
     let p = ui.painter().with_clip_rect(r);
     let y0 = r.top() + 6.0;
+    // ảnh của video dọc hẹp hơn chữ giờ: chỉ ghi giờ cách vài ảnh để chữ không đè nhau
+    let fps = a.fps();
+    let lb = |t: i64| tc(t, fps)[if dur < 3_600_000_000 { 3 } else { 1 }..].to_string();
+    let every = ((p.layout_no_wrap(lb(0), FontId::proportional(12.0), Color32::WHITE).size().x + 8.0) / (tw + 2.0)).ceil().max(1.0) as i64;
     for (k, t) in ks {
         let x = r.center().x + k as f32 * (tw + 2.0) - tw / 2.0;
         let q = Rect::from_min_size(pos2(x, y0), vec2(tw, 70.0));
@@ -736,7 +740,7 @@ fn strip(a: &mut App, ui: &mut Ui, r: Rect) {
         if cut { p.rect_filled(q, TR, Color32::from_rgba_unmultiplied(150, 0, 0, 70)); }
         if let Some((s, e)) = c.selection() { if t >= s && t < e { p.rect_filled(q, TR, Color32::from_rgba_unmultiplied(40, 120, 255, 45)); } }
         if k == 0 { p.rect_stroke(q, TR, Stroke::new(1.5_f32, Color32::WHITE), StrokeKind::Middle); }
-        p.text(pos2(q.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, &tc(t, a.fps())[if dur < 3_600_000_000 { 3 } else { 1 }..], FontId::proportional(12.0), if k == 0 { Color32::WHITE } else { Color32::from_gray(0x9a) });
+        if (if playing { cur / step + k } else { k }) % every == 0 { p.text(pos2(q.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, lb(t), FontId::proportional(12.0), if k == 0 { Color32::WHITE } else { Color32::from_gray(0x9a) }); }
     }
     if a.thumb_tex.len() > 160 { let f = a.frame_no; a.thumb_tex.retain(|_, v| v.2 + 3 >= f); }
     if resp.clicked() { if let Some(q) = resp.interact_pointer_pos() { let k = ((q.x - r.center().x) / (tw + 2.0)).round() as i64; let t = at(k); if t >= 0 && t < dur { a.go(t); } } }

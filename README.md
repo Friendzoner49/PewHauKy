@@ -71,7 +71,8 @@ The full list is in **Help > Keyboard shortcuts**.
 
 - Parts with chat are always encoded again. Parts without chat are copied only when format, size and frame rate match the export.
 - When the source is a low-bitrate AV1 or VP9 file, YouTube's recommended level can make the export several times larger than the source. Choose H.265, **−30%** or your own bitrate for a smaller file.
-- Videos shot on a phone with a rotation flag are not supported yet. The app says so when you open one.
+- Vertical videos open, cut, join and export like horizontal ones, phone recordings included. Phone videos with a rotation flag or HDR are always encoded again, and HDR is converted to normal SDR colour.
+- When vertical and horizontal videos are joined, the picture follows the longest one and the others get black bars.
 - The **Timeline & title** tab is optional. It needs a separate engine, installed on your PC, that is not part of this repository. PewHauKy itself never talks to an AI service. Everything else works without the engine.
 - With [PewPew Tracker](https://github.com/Friendzoner49/PewHauKy/tree/pewpew-tracker) on the same PC, that tab can get the automatic subtitles of your own YouTube videos and send an approved title and timeline to Tracker. YouTube changes only when you confirm in Tracker. PewHauKy never holds a YouTube login.
 

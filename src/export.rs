@@ -8,6 +8,7 @@ use crate::chat::*;
 use crate::compose::*;
 use crate::encoder::*;
 use crate::ff::*;
+use crate::mau::*;
 use crate::project::*;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -60,12 +61,13 @@ impl ChatFeed {
         let mut th = vec![];
         for _ in 0..n {
             let mut d = ix.decoder(&c.path, if ix.direct { 1 } else { 0 })?;
-            let rx = rx.clone();
+            let (rx, turn) = (rx.clone(), ix.turn);
             th.push(std::thread::spawn(move || {
                 let mut sc = Scaler::new();
                 loop {
                     let Ok((k, s)) = ({ let g = rx.lock().unwrap(); g.recv() }) else { return };
                     let r = d.get(k).and_then(|f| frame_to_rgba(&f, &mut sc, false)).map(|r| {
+                        let r = r.turned(turn);
                         place(&r, g.ox, g.oy, g.dw, g.dh, g.cw, g.ch, g.op, false).map(|p| Arc::new(Sprite::new(&p, g.cw, g.ch, g.m709)))
                     });
                     *s.m.lock().unwrap() = Some(r);
@@ -90,7 +92,7 @@ impl Drop for ChatFeed {
 }
 
 enum Msg {
-    Frame { idx: i64, f: Frame, rect: [i32; 4], slots: Vec<Arc<Slot>> },
+    Frame { idx: i64, f: Frame, turn: Turn, rect: [i32; 4], slots: Vec<Arc<Slot>> },
     Ready { idx: i64, f: Frame },
     EndEnc,
     Copy { clip: usize, idx: i64, key: bool, p: Packet },
@@ -246,7 +248,7 @@ fn plan(job: &Job, segs: &[Seg], log: &mut Vec<String>) -> Vec<Unit> {
     for (si, s) in segs.iter().enumerate() {
         let c = &job.clips[s.clip];
         let i = &c.info;
-        let ok = job.smart && i.vcodec == want && (i.pix == "yuv420p") && i.cfr && i.w as i32 == job.enc.w && i.h as i32 == job.enc.h && (i.fps() - 1e6 / fd).abs() < 0.002;
+        let ok = job.smart && i.vcodec == want && (i.pix == "yuv420p") && i.cfr && i.turn == 0 && i.w as i32 == job.enc.w && i.h as i32 == job.enc.h && (i.fps() - 1e6 / fd).abs() < 0.002;
         let e = ins.entry(s.clip).or_insert_with(|| {
             if !ok { return None; }
             let inp = Input::open(&c.path).ok()?;
@@ -336,7 +338,7 @@ fn produce(job: &Job, segs: &[Seg], units: &[Unit], tx: &SyncSender<Msg>, sh: &S
                     }
                     let f = match &ram { Some(f) => f.clone_ref(), None => { let f = now.1.clone_ref().to_ram()?; ram = Some(f.clone_ref()); f } };
                     let slots = feeds.iter_mut().filter_map(|x| x.at(t)).collect();
-                    send(Msg::Frame { idx: s.f0 + k, f, rect, slots })?;
+                    send(Msg::Frame { idx: s.f0 + k, f, turn: r.turn, rect, slots })?;
                 }
                 if let Some((nt, f)) = next { r.unread(nt, f); }
                 send(Msg::EndEnc)?;
@@ -375,13 +377,15 @@ fn produce(job: &Job, segs: &[Seg], units: &[Unit], tx: &SyncSender<Msg>, sh: &S
     Ok(())
 }
 
-fn to_nv12(src: &Frame, rect: [i32; 4], cw: i32, ch: i32, m709: bool, sc: &mut Scaler) -> R<Frame> {
+/// Đổi khung gốc về NV12 đúng chiều và đúng màu, đặt vào `rect` của khung xuất, phần thừa là viền đen.
+fn to_nv12(src: &Frame, turn: Turn, rect: [i32; 4], cw: i32, ch: i32, m709: bool, sc: &mut Scaler) -> R<Frame> {
     use AVPixelFormat as P;
     let mut o = Frame::video(P::AV_PIX_FMT_NV12, cw, ch)?;
     let (w, h) = (cw as usize, ch as usize);
     let cs = matrix_of(src);
     let full = unsafe { (*src.0).color_range } == AVColorRange::AVCOL_RANGE_JPEG;
-    let same = rect == [0, 0, cw, ch] && src.w() == w && src.h() == h && (cs == 1) == m709 && !full;
+    let wide = wide_of(src);
+    let same = turn == 0 && wide.is_none() && rect == [0, 0, cw, ch] && src.w() == w && src.h() == h && (cs == 1) == m709 && !full;
     if same && src.fmt() == P::AV_PIX_FMT_NV12 {
         for (p, n) in [(0, h), (1, h / 2)] {
             let (a, sa, sb) = (src.plane(p, n), src.stride(p), o.stride(p));
@@ -398,16 +402,23 @@ fn to_nv12(src: &Frame, rect: [i32; 4], cw: i32, ch: i32, m709: bool, sc: &mut S
             for ((d, u), v) in b[y * sb..y * sb + w].chunks_exact_mut(2).zip(&u[y * su..y * su + w / 2]).zip(&v[y * sv..y * sv + w / 2]) { d[0] = *u; d[1] = *v; }
         }
     } else {
-        let mut t = Frame::video(P::AV_PIX_FMT_NV12, rect[2], rect[3])?;
-        let scale = src.w() as i32 != rect[2] || src.h() as i32 != rect[3];
-        sc.run(src, &mut t, if scale { SWS_BICUBIC } else { SWS_POINT }, cs, if m709 { 1 } else { 5 })?;
+        let (rw, rh) = (rect[2] as usize, rect[3] as usize);
+        let (tw, th) = swap(turn, rw, rh);
+        let t = match wide {
+            Some(k) => scaled_sdr(src, k, tw, th, m709, false, sc)?,
+            None => {
+                let mut t = Frame::video(P::AV_PIX_FMT_NV12, tw as i32, th as i32)?;
+                let scale = src.w() != tw || src.h() != th;
+                sc.run(src, &mut t, if scale { SWS_BICUBIC } else { SWS_POINT }, cs, if m709 { 1 } else { 5 })?;
+                t
+            }
+        };
         o.plane_mut(0, h).fill(16);
         o.plane_mut(1, h / 2).fill(128);
-        for (p, n, dy) in [(0, rect[3] as usize, rect[1] as usize), (1, rect[3] as usize / 2, rect[1] as usize / 2)] {
-            let (a, sa, sb) = (t.plane(p, n), t.stride(p), o.stride(p));
-            let b = o.plane_mut(p, if p == 0 { h } else { h / 2 });
-            for y in 0..n { let d = (y + dy) * sb + rect[0] as usize; b[d..d + rect[2] as usize].copy_from_slice(&a[y * sa..y * sa + rect[2] as usize]); }
-        }
+        let (x0, y0) = (rect[0] as usize, rect[1] as usize);
+        let (s0, s1) = (o.stride(0), o.stride(1));
+        turn_plane(t.plane(0, th), t.stride(0), &mut o.plane_mut(0, h)[y0 * s0 + x0..], s0, rw, rh, turn);
+        turn_plane(px::<2>(t.plane(1, th / 2)), t.stride(1) / 2, px_mut::<2>(&mut o.plane_mut(1, h / 2)[y0 / 2 * s1 + x0..]), s1 / 2, rw / 2, rh / 2, turn);
     }
     Ok(o)
 }
@@ -421,8 +432,8 @@ fn composite(job: &Job, rx: Receiver<Msg>, tx: SyncSender<Msg>, sh: &Shared) -> 
         match rx.recv() { Ok(m) => batch.push(m), Err(_) => break }
         while batch.len() < n { match rx.try_recv() { Ok(m) => batch.push(m), Err(std::sync::mpsc::TryRecvError::Empty) => break, Err(_) => { end = true; break; } } }
         let out: Vec<R<Msg>> = batch.into_par_iter().enumerate().map(|(i, m)| match m {
-            Msg::Frame { idx, f, rect, slots } => {
-                let mut o = to_nv12(&f, rect, job.enc.w, job.enc.h, job.enc.m709, &mut pool[i].lock().unwrap())?;
+            Msg::Frame { idx, f, turn, rect, slots } => {
+                let mut o = to_nv12(&f, turn, rect, job.enc.w, job.enc.h, job.enc.m709, &mut pool[i].lock().unwrap())?;
                 for s in slots { if let Some(sp) = s.wait()? { sp.blend(&mut o); } }
                 unsafe { (*o.0).pts = idx };
                 Ok(Msg::Ready { idx, f: o })

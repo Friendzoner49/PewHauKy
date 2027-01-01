@@ -22,6 +22,11 @@ pub struct MediaInfo {
     /// các khung cách đều nhau (điều kiện để giữ nguyên hình gốc)
     #[serde(default)]
     pub cfr: bool,
+    /// cách xoay khung gốc về đúng chiều; w và h ở trên đã là cỡ sau khi xoay
+    #[serde(default)]
+    pub turn: u8,
+    #[serde(default)]
+    pub hdr: bool,
     #[serde(default)]
     pub mtime: u64,
 }
@@ -81,16 +86,17 @@ pub fn probe(path: &str) -> R<MediaInfo> {
                 if let Some((a, b)) = nice_fps((*s).time_base.den as f64 / ((*s).time_base.num as f64 * step)) { m.fps_num = a; m.fps_den = b; }
                 // vài chỗ hụt khung thì vẫn coi là đều, lúc xuất sẽ tránh những chỗ đó
                 m.cfr = true;
+            } else if step > 0.0 {
+                // máy quay tự giảm nhịp khi thiếu sáng: lấy nhịp chính, không lấy trung bình, kẻo video 30 fps xuất ra 25
+                let f = (*s).time_base.den as f64 / ((*s).time_base.num as f64 * step);
+                if f > m.fps() * 1.01 && f < 121.0 { (m.fps_num, m.fps_den) = nice_fps(f).unwrap_or_else(|| out_fps((f * 1000.0).round() as i32, 1000)); }
             }
         }
     }
-    // file quay điện thoại có cờ xoay: app chưa xoay hình theo cờ này nên báo ngay thay vì xuất ra bị nằm ngang
-    let turned = unsafe {
-        let p = i.par(v);
-        let d = av_packet_side_data_get((*p).coded_side_data, (*p).nb_coded_side_data, AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX);
-        !d.is_null() && (*d).size >= 36 && { let r = av_display_rotation_get((*d).data as *const i32); r.is_finite() && r.abs() > 1.0 }
-    };
-    if turned && !m.alpha { return Err(t!("Video này quay bằng điện thoại và có cờ xoay hình, app chưa hỗ trợ. Hãy xuất lại bằng ffmpeg rồi mở bản đó.").into()); }
+    // video điện thoại cầm dọc thường lưu hình nằm ngang kèm cờ xoay
+    m.turn = crate::mau::turn_of(&i, v);
+    if m.turn & crate::mau::SWAP != 0 { (m.w, m.h) = (m.h, m.w); }
+    m.hdr = crate::mau::is_hdr(i.par(v));
     if m.w == 0 || m.h == 0 || m.dur <= 0 { return Err(t!("Không đọc được cỡ hình hoặc thời lượng của file này").into()); }
     Ok(m)
 }

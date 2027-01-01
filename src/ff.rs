@@ -338,6 +338,8 @@ pub fn best_hw() -> Hw {
 pub struct VideoReader {
     pub input: Input,
     pub idx: usize,
+    /// cách xoay khung về đúng chiều hiện
+    pub turn: crate::mau::Turn,
     dec: Decoder,
     pkt: Packet,
     eof_sent: bool,
@@ -353,12 +355,13 @@ impl VideoReader {
         let input = Input::open(path)?;
         let idx = input.best(AVMediaType::AVMEDIA_TYPE_VIDEO).ok_or(t!("File không có hình"))?;
         input.only(idx);
+        let turn = crate::mau::turn_of(&input, idx);
         let dec = Decoder::open(input.par(idx), input.tb(idx), hw, threads, false).or_else(|e| {
             if hw == Hw::None { Err(e) } else { Decoder::open(input.par(idx), input.tb(idx), Hw::None, threads, false) }
         })?;
         let fr = unsafe { (*input.stream(idx)).avg_frame_rate };
         let frame_us = if fr.num > 0 { 1_000_000 * fr.den as i64 / fr.num as i64 } else { 33_333 };
-        let mut v = VideoReader { input, idx, dec, pkt: Packet::new(), eof_sent: false, pos: None, frame_us, pending: None, errors: 0, threads };
+        let mut v = VideoReader { input, idx, turn, dec, pkt: Packet::new(), eof_sent: false, pos: None, frame_us, pending: None, errors: 0, threads };
         if hw != Hw::None && v.dec.hw != Hw::None {
             // giải mã thử một khung; card không nhận thì chuyển CPU ngay
             let ok = match v.next() { Ok(Some((_, f))) => f.is_hw() && f.to_ram().is_ok(), _ => false };

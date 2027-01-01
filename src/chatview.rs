@@ -64,7 +64,7 @@ fn run(s: &Sh, path: &str) -> R<()> {
         let mut placed = None;
         if let Some(k) = key {
             if have.as_ref().map(|h| h.0 != k).unwrap_or(true) {
-                match dec.get(k).and_then(|f| frame_to_rgba(&f, &mut sc, true)) {
+                match dec.get(k).and_then(|f| frame_to_rgba(&f, &mut sc, true)).map(|r| r.turned(ix.turn)) {
                     Ok(r) => have = Some((k, r)),
                     Err(e) => { s.m.lock().unwrap().err = Some(e); continue; }
                 }

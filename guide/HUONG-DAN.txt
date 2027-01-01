@@ -84,8 +84,10 @@ Cần app PewPew Tracker 0.3.0 trở lên trên cùng máy, đã nối YouTube. 
 4. Sửa tiếp sau khi đẩy thì bản đang chờ tự được rút lại, bạn duyệt rồi đẩy lần nữa.
 Tracker đang đóng thì app tự mở khi bạn bấm Đẩy sang Tracker.
 
-CHƯA HỖ TRỢ
-Video quay dọc bằng điện thoại có cờ xoay hình. App sẽ báo khi mở file.
+VIDEO DỌC
+Mở, cắt, ghép, thêm chat và xuất như video ngang, kể cả video quay bằng điện thoại.
+Video điện thoại có cờ xoay hoặc HDR luôn được mã hóa lại. Màu HDR được đổi sang màu SDR thường để hiện đúng ở mọi nơi.
+Ghép video dọc với video ngang thì khung hình theo video dài nhất, video còn lại có viền đen.
 
 KHI CÓ LỖI
 Bấm Trợ giúp > Lấy file log để gửi báo lỗi, hoặc nút Lấy file log ở video bị lỗi trong hàng đợi.
